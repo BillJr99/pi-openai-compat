@@ -1147,3 +1147,60 @@ describe("promptCaching", () => {
     assert.deepEqual(merged[0].promptCache, { short: 60 });
   });
 });
+
+
+describe("OpenRouter-style catalog metadata (Magnitude)", () => {
+  test("top_provider, architecture and reasoning.supported_efforts are read", async (t) => {
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () => ({
+      ok: true,
+      json: async () => ({
+        object: "list",
+        data: [{
+          id: "qwen3.8-flash-next:gguf:iq3",
+          object: "model",
+          owned_by: "magnitude",
+          context_length: 262144,
+          architecture: { input_modalities: ["text", "image"], output_modalities: ["text"] },
+          supported_parameters: ["max_tokens", "tools", "tool_choice", "structured_outputs", "response_format", "reasoning"],
+          reasoning: { supported_efforts: ["none", "low", "medium", "xhigh"], default_effort: "xhigh", default_enabled: true, mandatory: false },
+          top_provider: { context_length: 262144, max_completion_tokens: 32768 },
+        }],
+      }),
+    })) as any;
+    t.after(() => { globalThis.fetch = original; });
+
+    const [m] = await fetchModels("http://localhost:10100/inference/v1", null);
+    assert.equal(m.id, "qwen3.8-flash-next:gguf:iq3");
+    assert.equal(m.contextWindow, 262144);
+    assert.equal(m.maxTokens, 32768);
+    assert.deepEqual(m.input, ["text", "image"]);
+    assert.equal(m.reasoning, true);
+    assert.equal(m.thinkingLevelMap?.off, "none");
+    assert.equal(m.thinkingLevelMap?.low, "low");
+    assert.equal(m.thinkingLevelMap?.medium, "medium");
+    assert.equal(m.thinkingLevelMap?.xhigh, "xhigh");
+    assert.equal(m.thinkingLevelMap?.high, null);
+  });
+
+  test("top_provider only fills gaps and stays clamped", async (t) => {
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () => ({
+      ok: true,
+      json: async () => ({
+        data: [
+          { id: "direct", max_tokens: 1000, top_provider: { max_completion_tokens: 5000 } },
+          { id: "huge", top_provider: { max_completion_tokens: 1e12, context_length: "bad" } },
+          { id: "explicit-input", input: ["text"], architecture: { input_modalities: ["text", "image"] } },
+        ],
+      }),
+    })) as any;
+    t.after(() => { globalThis.fetch = original; });
+
+    const models = await fetchModels("https://x.example/v1", null);
+    assert.equal(models.find((m) => m.id === "direct")?.maxTokens, 1000);
+    assert.equal(models.find((m) => m.id === "huge")?.maxTokens, MAX_OUTPUT_TOKENS);
+    assert.equal(models.find((m) => m.id === "huge")?.contextWindow, undefined);
+    assert.deepEqual(models.find((m) => m.id === "explicit-input")?.input, ["text"]);
+  });
+});
