@@ -152,6 +152,11 @@ const BUILTIN = {
     baseUrl: "http://localhost:12434/engines/v1",
     keyless: false,
     promptUrl: true,
+  },  magnitude: {
+    displayName: "Magnitude (local)",
+    baseUrl: "http://localhost:10100/inference/v1",
+    keyless: false,
+    promptUrl: true,
   },
 };
 
@@ -174,6 +179,7 @@ const BUILTIN_AUTH = {
   anthropic: "`sk-ant-...` key from console.anthropic.com/settings/keys (paid); catalog fetched with `x-api-key`",
   jetstream2: "Open WebUI API key: sign in at llm.jetstream-cloud.org with ACCESS → Settings → Account → API keys",
   docker_model_runner: "Optional bearer token; leave blank for a default local install",
+  magnitude: "Optional bearer token on the same machine; required from other devices (Magnitude → Settings → Network access)",
   openmathmodel: "`nuc_ak_...` team API key from Open Math OS at os.openmathmodel.org (teams by application at openmathmodel.org)",
 };
 
@@ -538,7 +544,7 @@ case "$BASE_URL" in
 esac
 
 API_KEY=""
-# A template with no keyHint (Ollama, Docker Model Runner, llmproxy, Custom)
+# A template with no keyHint (Ollama, Docker Model Runner, Magnitude, llmproxy, Custom)
 # takes an optional key, as in /compat-login, whatever host the URL points at.
 if [ "$KEYLESS" = "true" ] || [ "$IS_LOCAL" = "1" ] || [ -z "$KEY_HINT" ]; then
   echo "  (this endpoint is keyless — press Enter to skip, or paste a token if yours requires one)"

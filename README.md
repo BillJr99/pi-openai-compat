@@ -83,6 +83,7 @@ If pi is already running when you install, type `/reload` first.
 | **Ollama (local)** | `http://localhost:11434/v1` (editable) | Optional bearer token; leave blank for a default local install |
 | **Ollama Cloud** | `https://ollama.com/v1` | Ollama Cloud API key from ollama.com |
 | **Docker Model Runner (local)** | `http://localhost:12434/engines/v1` (editable) | Optional bearer token; leave blank for a default local install |
+| **Magnitude (local)** | `http://localhost:10100/inference/v1` (editable) | Optional bearer token on the same machine; required from other devices (Magnitude → Settings → Network access) |
 | **llmproxy** | `http://localhost:8080/v1` (editable) | Keyless by default; bearer token if your instance requires one |
 | **Custom** | Any URL you supply | Optional bearer token |
 
@@ -131,7 +132,7 @@ Three commands are available; `/compat-login` is the only one you need to get st
 Walks you through a short wizard:
 
 1. Select a provider from the list above (or choose Custom).
-2. For Ollama, Docker Model Runner, llmproxy and Custom, confirm or change the base URL.
+2. For Ollama, Docker Model Runner, Magnitude, llmproxy and Custom, confirm or change the base URL.
 3. Enter your API key.  For the local templates the key is optional: press
    Enter to skip it on a default install, or supply one if you have put the
    server behind a reverse proxy or exposed it on your LAN.  The prompt is
@@ -507,6 +508,9 @@ pi remove  npm:@billjr99/pi-openai-compat          # uninstall
 Verify the base URL does not have a trailing slash and ends with `/v1`.
 Confirm the API key is correct and has model-access permissions.
 For Ollama: ensure `ollama serve` is running.
+For Magnitude: a 401 `authentication_error` from WSL, a container or another
+machine means the key is missing; copy it from Magnitude → Settings → Network
+access. Check with `curl -H "Authorization: Bearer $KEY" http://localhost:10100/inference/v1/models`.
 For Docker Model Runner: the runner must be listening on a host TCP port
 (`docker desktop enable model-runner --tcp 12434` on Docker Desktop; Docker
 Engine on Linux listens on 12434 once the `docker-model-plugin` package is
