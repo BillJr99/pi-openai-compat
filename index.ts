@@ -562,6 +562,16 @@ export const TEMPLATES: Record<string, {
     keyless: false,
     promptUrl: true,
   },
+  magnitude: {
+    displayName: "Magnitude (local)",
+    // Magnitude's local OpenAI-compatible server. Keyless on the machine it
+    // runs on; any other device (WSL, a container, the LAN) must send the key
+    // from Magnitude → Settings → Network access as a Bearer token. Not
+    // keyless, so the wizard offers the optional key prompt.
+    baseUrl: "http://localhost:10100/inference/v1",
+    keyless: false,
+    promptUrl: true,
+  },
   ollama_cloud: {
     displayName: "Ollama Cloud",
     baseUrl: "https://ollama.com/v1",
