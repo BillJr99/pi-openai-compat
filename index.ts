@@ -142,6 +142,12 @@ type RawModel = {
   context_length?: unknown;
   max_tokens?: unknown;
   max_output_tokens?: unknown;
+  max_completion_tokens?: unknown;
+  // OpenRouter-style metadata, also served by Magnitude:
+  // top_provider.{context_length,max_completion_tokens} and
+  // architecture.input_modalities.
+  top_provider?: unknown;
+  architecture?: unknown;
   reasoning?: unknown;
   input?: unknown;
   task?: { name?: string };
@@ -263,6 +269,10 @@ export function normalizeRawCapabilities(raw: RawModel): Pick<CachedModel, "reas
   let reasoning: boolean | undefined;
   if (typeof raw.reasoning === "boolean") {
     reasoning = raw.reasoning;
+  } else if (isRecord(raw.reasoning)) {
+    // An object such as Magnitude's {supported_efforts, default_effort, ...}
+    // describes a reasoning model.
+    reasoning = true;
   } else if (isRecord(raw.capabilities) && typeof raw.capabilities.reasoning === "boolean") {
     reasoning = raw.capabilities.reasoning;
   }
@@ -277,7 +287,8 @@ export function normalizeRawCapabilities(raw: RawModel): Pick<CachedModel, "reas
       normalized === "thinking";
   });
 
-  const efforts = raw.reasoning_efforts ?? raw.reasoningEfforts;
+  const efforts = raw.reasoning_efforts ?? raw.reasoningEfforts ??
+    (isRecord(raw.reasoning) ? (raw.reasoning.supported_efforts ?? raw.reasoning.efforts) : undefined);
   const effortMap = normalizeReasoningEffortMap(efforts);
   if (reasoning === undefined && (parametersIncludeReasoning || hasPositiveThinkingLevel(effortMap))) {
     reasoning = true;
@@ -1131,12 +1142,21 @@ export async function fetchModels(
         typeof rawId === "string" ? rawId :
         typeof rawId === "number" ? String(rawId) :
         "";
+      const top = isRecord(m.top_provider) ? m.top_provider : {};
+      const arch = isRecord(m.architecture) ? m.architecture : {};
       return {
         id,
-        contextWindow: normalizeTokenCount(m.context_window, MAX_CONTEXT_WINDOW) ?? normalizeTokenCount(m.context_length, MAX_CONTEXT_WINDOW),
-        maxTokens: normalizeTokenCount(m.max_tokens, MAX_OUTPUT_TOKENS) ?? normalizeTokenCount(m.max_output_tokens, MAX_OUTPUT_TOKENS),
+        contextWindow:
+          normalizeTokenCount(m.context_window, MAX_CONTEXT_WINDOW) ??
+          normalizeTokenCount(m.context_length, MAX_CONTEXT_WINDOW) ??
+          normalizeTokenCount(top.context_length, MAX_CONTEXT_WINDOW),
+        maxTokens:
+          normalizeTokenCount(m.max_tokens, MAX_OUTPUT_TOKENS) ??
+          normalizeTokenCount(m.max_output_tokens, MAX_OUTPUT_TOKENS) ??
+          normalizeTokenCount(m.max_completion_tokens, MAX_OUTPUT_TOKENS) ??
+          normalizeTokenCount(top.max_completion_tokens, MAX_OUTPUT_TOKENS),
         ...normalizeRawCapabilities(m),
-        input: normalizeInput(m.input),
+        input: normalizeInput(m.input) ?? normalizeInput(arch.input_modalities),
       };
     })
     .filter((m) => Boolean(m.id) && !(cloudflare && RETIRED_WORKERS_AI_MODELS.has(m.id)))
