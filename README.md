@@ -62,7 +62,7 @@ If pi is already running when you install, type `/reload` first.
 | **Cloudflare Workers AI** | `https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1` | API token from dash.cloudflare.com (`Workers AI: Read`) |
 | **Cloudflare AI Gateway** | `https://gateway.ai.cloudflare.com/v1/{account}/{gateway}/openai` | API token from dash.cloudflare.com (`AI Gateway: Run` + `Workers AI: Read`) |
 | **Vercel AI Gateway** | `https://ai-gateway.vercel.sh/v1` | API key from vercel.com |
-| **OpenCode Zen** | `https://opencode.ai/zen/v1` | API key from opencode.ai |
+| **OpenCode Console** (formerly Zen) | `https://opencode.ai/inference/openai/v1` (models: `https://opencode.ai/inference/v1/models`) | Personal API key or service account key from opencode.ai/console; free models answer 403 outside OpenCode |
 | **B.AI** | `https://api.b.ai/v1` | API key from the B.AI console at b.ai (docs.b.ai) |
 | **xKiro** | `https://api.xkiro.com/v1` | `sk-xt-...` key from the xKiro console at xkiro.com (docs.xkiro.com) |
 | **AIHubMix** | `https://aihubmix.com/v1` | API key from console.aihubmix.com (docs.aihubmix.com); use `/v1`, since `/api/v1` is a catalog-only API |
