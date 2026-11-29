@@ -603,13 +603,17 @@ export const TEMPLATES: Record<string, {
     keyless: false,
     keyHint: "vercel.com/account/tokens",
   },
-  opencode_zen: {
-    displayName: "OpenCode Zen",
-    baseUrl: "https://opencode.ai/zen/v1",
+  opencode_console: {
+    // Formerly OpenCode Zen (https://opencode.ai/zen/v1). Console inference
+    // serves the OpenAI-compatible API under /inference/openai/v1, but the
+    // model list lives at /inference/v1/models (no /openai segment).
+    // Free chat models answer 403 to clients other than OpenCode itself, even
+    // with a key, so no free-model filter is applied.
+    displayName: "OpenCode Console",
+    baseUrl: "https://opencode.ai/inference/openai/v1",
+    modelsUrl: "https://opencode.ai/inference/v1/models",
     keyless: false,
-    keyHint: "opencode.ai",
-    // Verify current model IDs via GET /v1/models — the free model list may change.
-    modelFilter: ["big-pickle", "deepseek-v4-flash-free", "minimax-m2.5-free", "nemotron-3-super-free"],
+    keyHint: "opencode.ai/console (personal API key or service account key)",
   },
   bai: {
     displayName: "B.AI",
