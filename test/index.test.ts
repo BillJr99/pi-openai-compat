@@ -956,6 +956,39 @@ describe("catalog token limit aliases", () => {
   });
 });
 
+describe("catalog context window field order", () => {
+  test("uses the first valid of context_window, context_length, max_input_tokens, max_model_len, max_context_length", async (t) => {
+    const original = globalThis.fetch;
+    t.after(() => { globalThis.fetch = original; });
+    globalThis.fetch = (async () => ({ ok: true, json: async () => ({ data: [
+      { id: "all", context_window: 1_001, context_length: 2_002, max_input_tokens: 3_003, max_model_len: 4_004, max_context_length: 5_005 },
+      { id: "no-window", context_length: 2_002, max_input_tokens: 3_003, max_model_len: 4_004, max_context_length: 5_005 },
+      { id: "no-length", max_input_tokens: 3_003, max_model_len: 4_004, max_context_length: 5_005 },
+      { id: "only-input", max_input_tokens: 1_000_000, max_tokens: 128_000 },
+      { id: "only-model-len", max_model_len: 4_004, max_context_length: 5_005 },
+      { id: "only-max-context", max_context_length: 5_005 },
+      { id: "skip-invalid", context_window: "bad", context_length: -1, max_input_tokens: 0, max_model_len: 4_004 },
+      { id: "clamp-input", max_input_tokens: 1e12 },
+      { id: "none" },
+    ] }) })) as any;
+    const models = await fetchModels("https://example.invalid/v1", null);
+    const cw = (id: string) => models.find((m) => m.id === id)!.contextWindow;
+    assert.equal(cw("all"), 1_001);
+    assert.equal(cw("no-window"), 2_002);
+    assert.equal(cw("no-length"), 3_003);
+    assert.equal(cw("only-input"), 1_000_000);
+    assert.equal(cw("only-model-len"), 4_004);
+    assert.equal(cw("only-max-context"), 5_005);
+    assert.equal(cw("skip-invalid"), 4_004);
+    assert.equal(cw("clamp-input"), MAX_CONTEXT_WINDOW);
+    assert.equal(cw("none"), undefined);
+    const [dflt] = buildProviderModels([models.find((m) => m.id === "none")!]);
+    assert.equal(dflt.contextWindow, 128_000);
+    const [big] = buildProviderModels([models.find((m) => m.id === "only-input")!]);
+    assert.equal(big.contextWindow, 1_000_000);
+  });
+});
+
 describe("catalog auth headers", () => {
   test("OpenAI-compatible catalogs get the key as a Bearer token", () => {
     const h = catalogHeaders("https://llm.jetstream-cloud.org/api/models", "k");

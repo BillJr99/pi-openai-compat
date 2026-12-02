@@ -140,6 +140,9 @@ type RawModel = {
   name?: string;
   context_window?: unknown;
   context_length?: unknown;
+  max_input_tokens?: unknown;
+  max_model_len?: unknown;
+  max_context_length?: unknown;
   max_tokens?: unknown;
   max_output_tokens?: unknown;
   max_completion_tokens?: unknown;
@@ -1153,6 +1156,9 @@ export async function fetchModels(
         contextWindow:
           normalizeTokenCount(m.context_window, MAX_CONTEXT_WINDOW) ??
           normalizeTokenCount(m.context_length, MAX_CONTEXT_WINDOW) ??
+          normalizeTokenCount(m.max_input_tokens, MAX_CONTEXT_WINDOW) ??
+          normalizeTokenCount(m.max_model_len, MAX_CONTEXT_WINDOW) ??
+          normalizeTokenCount(m.max_context_length, MAX_CONTEXT_WINDOW) ??
           normalizeTokenCount(top.context_length, MAX_CONTEXT_WINDOW),
         maxTokens:
           normalizeTokenCount(m.max_tokens, MAX_OUTPUT_TOKENS) ??
