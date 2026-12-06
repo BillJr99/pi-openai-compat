@@ -91,6 +91,7 @@ describe("LongCat API Platform", () => {
     const cachedModels = await fetchModels(template.baseUrl, "fixture-bearer");
     const [url, options] = fetch.mock.calls[0].arguments;
     assert.equal(url, "https://api.longcat.chat/openai/v1/models");
+    assert.ok(options);
     assert.equal(new Headers(options.headers).get("authorization"), "Bearer fixture-bearer");
 
     const { pi, calls } = fakePi();
