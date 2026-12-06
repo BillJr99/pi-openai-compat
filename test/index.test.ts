@@ -80,6 +80,51 @@ function fakePi() {
 
 const oneModel = [{ id: "llama3" }];
 
+describe("LongCat API Platform", () => {
+  test("discovers the current direct model with bearer authentication", async (t) => {
+    const template = TEMPLATES.longcat;
+    assert.equal(template.keyless, false);
+    const fetch = t.mock.method(globalThis, "fetch", async (_url: string, _options: RequestInit) => new Response(JSON.stringify({
+      object: "list",
+      data: [{ id: "LongCat-2.5", object: "model", owned_by: "LongCat" }],
+    })));
+    const cachedModels = await fetchModels(template.baseUrl, "fixture-bearer");
+    const [url, options] = fetch.mock.calls[0].arguments;
+    assert.equal(url, "https://api.longcat.chat/openai/v1/models");
+    assert.equal(new Headers(options.headers).get("authorization"), "Bearer fixture-bearer");
+
+    const { pi, calls } = fakePi();
+    registerProvider(pi, "longcat", {
+      displayName: template.displayName,
+      baseUrl: template.baseUrl,
+      apiKey: "fixture-bearer",
+      cachedModels,
+    });
+    const [registration] = calls;
+    assert.equal(registration.key, "compat-longcat");
+    assert.equal(registration.config.api, "openai-completions");
+    const [model] = registration.config.models;
+    assert.equal(model.id, "LongCat-2.5");
+    assert.equal(model.contextWindow, 1_048_576);
+    assert.equal(model.maxTokens, 262_144);
+    assert.deepEqual(model.input, ["text", "image"]);
+    assert.equal(model.reasoning, false);
+    assert.equal(model.compat.maxTokensField, "max_tokens");
+    assert.equal(model.compat.supportsDeveloperRole, false);
+    assert.equal(model.compat.supportsStore, false);
+  });
+
+  test("does not change model defaults on the Nous endpoint or override saved caps", () => {
+    const cached = [{ id: "LongCat-2.5", contextWindow: 32000, maxTokens: 1024 }];
+    const [direct] = buildProviderModels(cached, [], TEMPLATES.longcat.baseUrl);
+    const [nous] = buildProviderModels(cached, [], TEMPLATES.nous.baseUrl);
+    assert.equal(direct.contextWindow, 32000);
+    assert.equal(direct.maxTokens, 1024);
+    assert.deepEqual(nous.input, ["text"]);
+    assert.equal(nous.compat, undefined);
+  });
+});
+
 describe("retired Cloudflare Workers AI models", () => {
   const retired = ["@cf/qwen/qwen3-30b-a3b-fp8", "@cf/deepseek-ai/deepseek-r1-distill-qwen-32b"];
   const active = "@cf/meta/llama-4-scout-17b-16e-instruct";

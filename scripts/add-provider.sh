@@ -41,6 +41,12 @@ const path = require("path");
 // them. Merged under whatever index.ts already defines, so a current checkout
 // simply wins and this table is inert.
 const BUILTIN = {
+  longcat: {
+    displayName: "LongCat API Platform",
+    baseUrl: "https://api.longcat.chat/openai/v1",
+    keyless: false,
+    keyHint: "longcat.chat/platform (API Keys)",
+  },
   xkiro: {
     displayName: "xKiro",
     baseUrl: "https://api.xkiro.com/v1",

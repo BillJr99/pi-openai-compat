@@ -404,6 +404,12 @@ export const TEMPLATES: Record<string, {
     keyless: false,
     keyHint: "nousresearch.com",
   },
+  longcat: {
+    displayName: "LongCat API Platform",
+    baseUrl: "https://api.longcat.chat/openai/v1",
+    keyless: false,
+    keyHint: "longcat.chat/platform (API Keys)",
+  },
   google: {
     displayName: "Google Gemini",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
@@ -1556,8 +1562,10 @@ export function buildProviderModels(
   compatBaseUrl?: string,
   caching?: ResolvedPromptCaching,
 ) {
+  const directLongCat = normalizeEndpoint(compatBaseUrl) === TEMPLATES.longcat.baseUrl;
   return models.map((m) => {
     const id = m.id;
+    const longCat25 = directLongCat && id === "LongCat-2.5";
     const inferred = inferNativeModelMetadata(id, nativeModels, compatBaseUrl);
     // cachedModels is a hand-editable file, so every field is validated at
     // this single choke point before pi sees it.
@@ -1567,11 +1575,20 @@ export function buildProviderModels(
     // thinks; without it pi would ignore the map entirely.
     const reasoning = explicitReasoning ??
       (hasPositiveThinkingLevel(explicitMap) ? true : undefined) ??
-      inferred?.reasoning ??
+      (longCat25 ? false : inferred?.reasoning) ??
       false;
     const thinkingLevelMap = explicitMap ?? (reasoning ? inferred?.thinkingLevelMap : undefined);
     const explicitCompat = isRecord(m.compat) ? m.compat : undefined;
-    const baseCompat = explicitCompat ?? (reasoning ? inferred?.compat : undefined);
+    // The direct Chat Completions API documents system messages and max_tokens.
+    const longCatCompat = longCat25 ? {
+      supportsDeveloperRole: false,
+      supportsStore: false,
+      supportsReasoningEffort: false,
+      maxTokensField: "max_tokens" as const,
+    } : undefined;
+    const baseCompat = longCatCompat
+      ? { ...longCatCompat, ...explicitCompat }
+      : explicitCompat ?? (reasoning ? inferred?.compat : undefined);
     // Caching flags fill in underneath: a hand-written or catalog flag wins.
     const cachingHints = promptCachingFor(id, compatBaseUrl, caching);
     const compat = cachingHints ? { ...cachingHints.compat, ...(baseCompat ?? {}) } : baseCompat;
@@ -1581,12 +1598,12 @@ export function buildProviderModels(
       id,
       name: id,
       reasoning,
-      input: m.input ?? (["text"] as ModelInput[]),
+      input: m.input ?? ((longCat25 ? ["text", "image"] : ["text"]) as ModelInput[]),
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
       // Re-validated here as well as at fetch time: cachedModels is a
       // hand-editable file, so this is the single choke point pi sees.
-      contextWindow: normalizeTokenCount(m.contextWindow, MAX_CONTEXT_WINDOW) ?? 128_000,
-      maxTokens: normalizeTokenCount(m.maxTokens, MAX_OUTPUT_TOKENS) ?? 4_096,
+      contextWindow: normalizeTokenCount(m.contextWindow, MAX_CONTEXT_WINDOW) ?? (longCat25 ? 1_048_576 : 128_000),
+      maxTokens: normalizeTokenCount(m.maxTokens, MAX_OUTPUT_TOKENS) ?? (longCat25 ? 262_144 : 4_096),
       ...(thinkingLevelMap ? { thinkingLevelMap } : {}),
       ...(m.samplingParams ? { samplingParams: m.samplingParams } : {}),
       ...(compat ? { compat } : {}),
