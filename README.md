@@ -42,6 +42,7 @@ If pi is already running when you install, type `/reload` first.
 | **Meta Muse** | `https://api.meta.ai/v1` | API key from the Meta developer console at dev.meta.ai (Chat Completions; models pinned to Muse Wonder/Spark/Ember) |
 | **NVIDIA NIM** | `https://integrate.api.nvidia.com/v1` | `nvapi-...` from build.nvidia.com |
 | **Nous Research Portal** | `https://inference-api.nousresearch.com/v1` | Nous Portal API key |
+| **LongCat API Platform** | `https://api.longcat.chat/openai/v1` | API key from longcat.chat/platform (API Keys) |
 | **Google Gemini** | `https://generativelanguage.googleapis.com/v1beta/openai` | API key from aistudio.google.com/apikey |
 | **Cerebras** | `https://api.cerebras.ai/v1` | API key from cloud.cerebras.ai |
 | **SambaNova** | `https://api.sambanova.ai/v1` | API key from cloud.sambanova.ai |
@@ -86,6 +87,20 @@ If pi is already running when you install, type `/reload` first.
 | **Magnitude (local)** | `http://localhost:10100/inference/v1` (editable) | Optional bearer token on the same machine; required from other devices (Magnitude → Settings → Network access) |
 | **llmproxy** | `http://localhost:8080/v1` (editable) | Keyless by default; bearer token if your instance requires one |
 | **Custom** | Any URL you supply | Optional bearer token |
+
+### LongCat API Platform
+
+Create a key in the [LongCat API Platform](https://longcat.chat/platform), then
+choose **LongCat API Platform** in `/compat-login` and select
+`compat-longcat/LongCat-2.5` in `/model`. The extension reads the live model
+catalog and sends OpenAI-compatible Chat Completions using bearer
+authentication. This is the direct Meituan provider, separate from any LongCat
+models offered by Nous Research Portal. [Model catalog](https://longcat.chat/platform/docs/api/models) · [Chat Completions](https://longcat.chat/platform/docs/api/chat)
+
+LongCat-2.5 supports text and image input, a 1,048,576-token context window,
+and up to 262,144 output tokens per request. This integration leaves the
+provider's thinking setting at its default. Check your account quota and
+pricing before use. [Model limits](https://longcat.chat/platform/docs/api/model-params) · [Image inputs](https://longcat.chat/platform/docs/image-video-understanding) · [Pricing](https://longcat.chat/platform/docs/pricing/longcat-2.5)
 
 > **Providers whose model catalog lives at a non-standard `/models` path (as of June 2026)**
 > Some providers don't return models at `<base_url>/models`. The extension
