@@ -43,6 +43,7 @@ If pi is already running when you install, type `/reload` first.
 | **NVIDIA NIM** | `https://integrate.api.nvidia.com/v1` | `nvapi-...` from build.nvidia.com |
 | **Nous Research Portal** | `https://inference-api.nousresearch.com/v1` | Nous Portal API key |
 | **LongCat API Platform** | `https://api.longcat.chat/openai/v1` | API key from longcat.chat/platform (API Keys) |
+| **JetBrains Junie (Ingrazzio)** | `https://ingrazzio-cloud-prod.labs.jb.gg/llm/openai/v1` (editable) | Junie API token, sent as a Bearer token; paid credits |
 | **Google Gemini** | `https://generativelanguage.googleapis.com/v1beta/openai` | API key from aistudio.google.com/apikey |
 | **Cerebras** | `https://api.cerebras.ai/v1` | API key from cloud.cerebras.ai |
 | **SambaNova** | `https://api.sambanova.ai/v1` | API key from cloud.sambanova.ai |
@@ -87,6 +88,14 @@ If pi is already running when you install, type `/reload` first.
 | **Magnitude (local)** | `http://localhost:10100/inference/v1` (editable) | Optional bearer token on the same machine; required from other devices (Magnitude → Settings → Network access) |
 | **llmproxy** | `http://localhost:8080/v1` (editable) | Keyless by default; bearer token if your instance requires one |
 | **Custom** | Any URL you supply | Optional bearer token |
+
+### JetBrains Junie (Ingrazzio)
+
+Choose **JetBrains Junie (Ingrazzio)** in `/compat-login`, paste your Junie API token, and confirm the
+base URL. JetBrains documents the gateway host and Bearer authentication
+([custom proxies](https://junie.jetbrains.com/docs/custom-proxies.html)) but not the request schema, so
+the default `/llm/openai/v1` path is unverified. If the model list fails to load, re-run `/compat-login`
+and enter the host root or `/v1` instead. Junie credits are a paid pool.
 
 ### LongCat API Platform
 
