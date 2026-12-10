@@ -93,6 +93,7 @@ describe("JetBrains Junie (Ingrazzio)", () => {
     const cachedModels = await fetchModels(template.baseUrl, "fixture-bearer");
     const [url, options] = fetch.mock.calls[0].arguments;
     assert.equal(url, "https://ingrazzio-cloud-prod.labs.jb.gg/llm/openai/v1/models");
+    assert.ok(options);
     assert.equal(new Headers(options.headers).get("authorization"), "Bearer fixture-bearer");
     const { pi, calls } = fakePi();
     registerProvider(pi, "junie", { displayName: template.displayName, baseUrl: template.baseUrl, apiKey: "fixture-bearer", cachedModels });
