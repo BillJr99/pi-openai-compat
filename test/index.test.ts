@@ -80,6 +80,27 @@ function fakePi() {
 
 const oneModel = [{ id: "llama3" }];
 
+describe("JetBrains Junie (Ingrazzio)", () => {
+  test("is a keyed, URL-editable template that fetches the catalog with bearer auth", async (t) => {
+    const template = TEMPLATES.junie;
+    assert.equal(template.keyless, false);
+    assert.equal(template.promptUrl, true);
+    assert.equal(template.baseUrl, "https://ingrazzio-cloud-prod.labs.jb.gg/llm/openai/v1");
+    const fetch = t.mock.method(globalThis, "fetch", async (_url: string, _options: RequestInit) => new Response(JSON.stringify({
+      object: "list",
+      data: [{ id: "gpt-5-2025-08-07", object: "model" }],
+    })));
+    const cachedModels = await fetchModels(template.baseUrl, "fixture-bearer");
+    const [url, options] = fetch.mock.calls[0].arguments;
+    assert.equal(url, "https://ingrazzio-cloud-prod.labs.jb.gg/llm/openai/v1/models");
+    assert.equal(new Headers(options.headers).get("authorization"), "Bearer fixture-bearer");
+    const { pi, calls } = fakePi();
+    registerProvider(pi, "junie", { displayName: template.displayName, baseUrl: template.baseUrl, apiKey: "fixture-bearer", cachedModels });
+    assert.equal(calls[0].key, "compat-junie");
+    assert.equal(calls[0].config.models[0].id, "gpt-5-2025-08-07");
+  });
+});
+
 describe("LongCat API Platform", () => {
   test("discovers the current direct model with bearer authentication", async (t) => {
     const template = TEMPLATES.longcat;

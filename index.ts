@@ -410,6 +410,16 @@ export const TEMPLATES: Record<string, {
     keyless: false,
     keyHint: "longcat.chat/platform (API Keys)",
   },
+  junie: {
+    displayName: "JetBrains Junie (Ingrazzio)",
+    // Ingrazzio is JetBrains' gateway. Docs give the host and Bearer auth but
+    // not the request schema, so the OpenAI-style path below is unverified;
+    // promptUrl lets the user correct it (host root, /v1, /llm/openai/v1).
+    baseUrl: "https://ingrazzio-cloud-prod.labs.jb.gg/llm/openai/v1",
+    keyless: false,
+    promptUrl: true,
+    keyHint: "your Junie API token (JUNIE_API_KEY), sent as a Bearer token",
+  },
   google: {
     displayName: "Google Gemini",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",

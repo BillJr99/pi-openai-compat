@@ -41,6 +41,13 @@ const path = require("path");
 // them. Merged under whatever index.ts already defines, so a current checkout
 // simply wins and this table is inert.
 const BUILTIN = {
+  junie: {
+    displayName: "JetBrains Junie (Ingrazzio)",
+    baseUrl: "https://ingrazzio-cloud-prod.labs.jb.gg/llm/openai/v1",
+    keyless: false,
+    promptUrl: true,
+    keyHint: "your Junie API token (JUNIE_API_KEY), sent as a Bearer token",
+  },
   longcat: {
     displayName: "LongCat API Platform",
     baseUrl: "https://api.longcat.chat/openai/v1",
