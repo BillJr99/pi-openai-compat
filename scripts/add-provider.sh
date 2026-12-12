@@ -66,6 +66,18 @@ const BUILTIN = {
     keyless: false,
     keyHint: "console.aihubmix.com (docs at docs.aihubmix.com)",
   },
+  lunomi: {
+    displayName: "Lunomi",
+    baseUrl: "https://api.lunomi.io/v1",
+    keyless: false,
+    keyHint: "Get an API key at lunomi.io/keys. Model discovery requires a key.",
+    modelFilter: [
+      "deepseek-v4.1-flash-uncensored",
+      "deepseek-v4.1-flash-uncensored-nothink",
+      "qwen4-35b-a3b-uncensored",
+      "qwen4-35b-a3b-uncensored-nothink",
+    ],
+  },
   teamorouter: {
     displayName: "TeamoRouter",
     baseUrl: "https://api.teamorouter.com/v1",
@@ -177,6 +189,7 @@ const BUILTIN = {
 const BUILTIN_AUTH = {
   xkiro: "`sk-xt-...` key from the xKiro console at xkiro.com (docs.xkiro.com)",
   aihubmix: "API key from console.aihubmix.com (docs.aihubmix.com); chat is served from aihubmix.com/v1, not the catalog-only /api/v1",
+  lunomi: "API key from lunomi.io/keys (lunomi.io/docs)",
   teamorouter: "`sk-teamo-...` key from teamorouter.com (teamorouter.com/docs)",
   gmi: "API key from console.gmicloud.ai → Organization Settings → API Keys",
   tokenharbor: "`thk_live_...` Universal Key from tokenharbor.ai/dashboard/api-keys",
