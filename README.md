@@ -35,6 +35,8 @@ If pi is already running when you install, type `/reload` first.
 
 ## Supported providers
 
+> **About the provider list.** The providers offered in the setup wizard and the provider templates are gathered from the community as a convenience. Their inclusion is not an endorsement or a recommendation of any provider, its models, its terms or its handling of your data. Review each provider yourself before you send it a key or any prompt.
+
 | Provider | Default base URL | Auth |
 |---|---|---|
 | **OpenRouter** | `https://openrouter.ai/api/v1` | `sk-or-...` from openrouter.ai/keys |
