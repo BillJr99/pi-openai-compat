@@ -658,6 +658,18 @@ export const TEMPLATES: Record<string, {
     // 404), so it cannot serve as baseUrl.
     keyHint: "console.aihubmix.com (docs at docs.aihubmix.com)",
   },
+  lunomi: {
+    displayName: "Lunomi",
+    baseUrl: "https://api.lunomi.io/v1",
+    keyless: false,
+    keyHint: "Get an API key at lunomi.io/keys. Model discovery requires a key.",
+    modelFilter: [
+      "deepseek-v4.1-flash-uncensored",
+      "deepseek-v4.1-flash-uncensored-nothink",
+      "qwen4-35b-a3b-uncensored",
+      "qwen4-35b-a3b-uncensored-nothink",
+    ],
+  },
   teamorouter: {
     displayName: "TeamoRouter",
     baseUrl: "https://api.teamorouter.com/v1",

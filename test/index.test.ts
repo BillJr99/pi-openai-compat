@@ -80,6 +80,20 @@ function fakePi() {
 
 const oneModel = [{ id: "llama3" }];
 
+describe("Lunomi", () => {
+  test("requires a key and selects only the standard chat variants", () => {
+    const template = TEMPLATES.lunomi;
+    assert.equal(template.baseUrl, "https://api.lunomi.io/v1");
+    assert.equal(template.keyless, false);
+    assert.deepEqual(template.modelFilter, [
+      "deepseek-v4.1-flash-uncensored",
+      "deepseek-v4.1-flash-uncensored-nothink",
+      "qwen4-35b-a3b-uncensored",
+      "qwen4-35b-a3b-uncensored-nothink",
+    ]);
+  });
+});
+
 describe("JetBrains Junie (Ingrazzio)", () => {
   test("is a keyed, URL-editable template that fetches the catalog with bearer auth", async (t) => {
     const template = TEMPLATES.junie;
