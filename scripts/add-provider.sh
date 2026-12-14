@@ -78,6 +78,30 @@ const BUILTIN = {
       "qwen4-35b-a3b-uncensored-nothink",
     ],
   },
+  atlara: {
+    displayName: "Atlara",
+    baseUrl: "https://api.atlara.ai/v1",
+    keyless: false,
+    // GET /v1/models also lists image, embedding and transcription models, so
+    // modelFilter keeps tool-capable chat models. The full list, with each
+    // model's capabilities and context window, is public (no key) at
+    // https://api.atlara.ai/v1/model-catalogue.
+    keyHint: "Get an API key at cloud.atlara.ai (docs at cloud.atlara.ai/docs). Model discovery requires a key.",
+    modelFilter: [
+      "Claude-Opus-5.5",
+      "sonnet-5.5",
+      "claude-haiku-5.5",
+      "gpt-6-astra",
+      "gpt-6-luna",
+      "gemini-4-argon",
+      "gemini-3.8-flash",
+      "moonshotai/kimi-k3.1-pro",
+      "GLM-5.3",
+      "DeepSeek-V4.1-Flash",
+      "deepseek/deepseek-v4-pro",
+      "qwen/qwen3.8-27b",
+    ],
+  },
   teamorouter: {
     displayName: "TeamoRouter",
     baseUrl: "https://api.teamorouter.com/v1",
@@ -190,6 +214,7 @@ const BUILTIN_AUTH = {
   xkiro: "`sk-xt-...` key from the xKiro console at xkiro.com (docs.xkiro.com)",
   aihubmix: "API key from console.aihubmix.com (docs.aihubmix.com); chat is served from aihubmix.com/v1, not the catalog-only /api/v1",
   lunomi: "API key from lunomi.io/keys (lunomi.io/docs)",
+  atlara: "API key from cloud.atlara.ai (cloud.atlara.ai/docs)",
   teamorouter: "`sk-teamo-...` key from teamorouter.com (teamorouter.com/docs)",
   gmi: "API key from console.gmicloud.ai → Organization Settings → API Keys",
   tokenharbor: "`thk_live_...` Universal Key from tokenharbor.ai/dashboard/api-keys",
