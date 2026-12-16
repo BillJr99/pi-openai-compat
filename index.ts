@@ -670,6 +670,16 @@ export const TEMPLATES: Record<string, {
       "qwen4-35b-a3b-uncensored-nothink",
     ],
   },
+  atlara: {
+    displayName: "Atlara",
+    baseUrl: "https://api.atlara.ai/v1",
+    keyless: false,
+    // GET /v1/models also lists image, embedding and transcription models;
+    // ?type=chat returns only chat models. Each entry carries context_length
+    // and architecture.input_modalities, which fetchModels already reads.
+    keyHint: "Get an API key at cloud.atlara.ai (docs at cloud.atlara.ai/docs). Model discovery requires a key.",
+    modelsUrl: "https://api.atlara.ai/v1/models?type=chat",
+  },
   teamorouter: {
     displayName: "TeamoRouter",
     baseUrl: "https://api.teamorouter.com/v1",

@@ -94,6 +94,16 @@ describe("Lunomi", () => {
   });
 });
 
+describe("Atlara", () => {
+  test("requires a key and discovers chat models from the typed catalog", () => {
+    const template = TEMPLATES.atlara;
+    assert.equal(template.baseUrl, "https://api.atlara.ai/v1");
+    assert.equal(template.keyless, false);
+    assert.equal(template.modelsUrl, "https://api.atlara.ai/v1/models?type=chat");
+    assert.equal(template.modelFilter, undefined);
+  });
+});
+
 describe("JetBrains Junie (Ingrazzio)", () => {
   test("is a keyed, URL-editable template that fetches the catalog with bearer auth", async (t) => {
     const template = TEMPLATES.junie;
