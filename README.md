@@ -71,7 +71,7 @@ If pi is already running when you install, type `/reload` first.
 | **xKiro** | `https://api.xkiro.com/v1` | `sk-xt-...` key from the xKiro console at xkiro.com (docs.xkiro.com) |
 | **AIHubMix** | `https://aihubmix.com/v1` | API key from console.aihubmix.com (docs.aihubmix.com); use `/v1`, since `/api/v1` is a catalog-only API |
 | **Lunomi** | `https://api.lunomi.io/v1` | API key from lunomi.io/keys. The template selects the four standard chat IDs from the authenticated catalog. |
-| **Atlara** | `https://api.atlara.ai/v1` | API key from cloud.atlara.ai (cloud.atlara.ai/docs). The template selects tool-capable chat models from the authenticated catalog. |
+| **Atlara** | `https://api.atlara.ai/v1` | API key from cloud.atlara.ai (cloud.atlara.ai/docs). The template lists chat models from the authenticated `/v1/models?type=chat` catalog. |
 | **TeamoRouter** | `https://api.teamorouter.com/v1` | `sk-teamo-...` key from teamorouter.com (teamorouter.com/docs) |
 | **GMI Cloud** | `https://api.gmi-serving.com/v1` | API key from console.gmicloud.ai → Organization Settings → API Keys |
 | **Token Harbor** | `https://tokenharbor.ai/v1` | `thk_live_...` Universal Key from tokenharbor.ai/dashboard/api-keys |

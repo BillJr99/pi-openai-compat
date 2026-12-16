@@ -95,24 +95,12 @@ describe("Lunomi", () => {
 });
 
 describe("Atlara", () => {
-  test("requires a key and keeps only tool-capable chat models", () => {
+  test("requires a key and discovers chat models from the typed catalog", () => {
     const template = TEMPLATES.atlara;
     assert.equal(template.baseUrl, "https://api.atlara.ai/v1");
     assert.equal(template.keyless, false);
-    assert.deepEqual(template.modelFilter, [
-      "Claude-Opus-5.5",
-      "sonnet-5.5",
-      "claude-haiku-5.5",
-      "gpt-6-astra",
-      "gpt-6-luna",
-      "gemini-4-argon",
-      "gemini-3.8-flash",
-      "moonshotai/kimi-k3.1-pro",
-      "GLM-5.3",
-      "DeepSeek-V4.1-Flash",
-      "deepseek/deepseek-v4-pro",
-      "qwen/qwen3.8-27b",
-    ]);
+    assert.equal(template.modelsUrl, "https://api.atlara.ai/v1/models?type=chat");
+    assert.equal(template.modelFilter, undefined);
   });
 });
 

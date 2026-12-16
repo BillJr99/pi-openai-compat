@@ -674,25 +674,11 @@ export const TEMPLATES: Record<string, {
     displayName: "Atlara",
     baseUrl: "https://api.atlara.ai/v1",
     keyless: false,
-    // GET /v1/models also lists image, embedding and transcription models, so
-    // modelFilter keeps tool-capable chat models. The full list, with each
-    // model's capabilities and context window, is public (no key) at
-    // https://api.atlara.ai/v1/model-catalogue.
+    // GET /v1/models also lists image, embedding and transcription models;
+    // ?type=chat returns only chat models. Each entry carries context_length
+    // and architecture.input_modalities, which fetchModels already reads.
     keyHint: "Get an API key at cloud.atlara.ai (docs at cloud.atlara.ai/docs). Model discovery requires a key.",
-    modelFilter: [
-      "Claude-Opus-5.5",
-      "sonnet-5.5",
-      "claude-haiku-5.5",
-      "gpt-6-astra",
-      "gpt-6-luna",
-      "gemini-4-argon",
-      "gemini-3.8-flash",
-      "moonshotai/kimi-k3.1-pro",
-      "GLM-5.3",
-      "DeepSeek-V4.1-Flash",
-      "deepseek/deepseek-v4-pro",
-      "qwen/qwen3.8-27b",
-    ],
+    modelsUrl: "https://api.atlara.ai/v1/models?type=chat",
   },
   teamorouter: {
     displayName: "TeamoRouter",
