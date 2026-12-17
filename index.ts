@@ -708,6 +708,21 @@ export const TEMPLATES: Record<string, {
     keyHint: "Get an API key at cloud.atlara.ai (docs at cloud.atlara.ai/docs). Model discovery requires a key.",
     modelsUrl: "https://api.atlara.ai/v1/models?type=chat",
   },
+  hopscotch: {
+    displayName: "Hopscotch",
+    baseUrl: "https://api.hopscotchlabs.ai/v1",
+    keyless: false,
+    // GET /v1/models needs the key and lists 800+ ids, including image,
+    // video and audio models. Ids are always provider/model; a bare id is
+    // refused with 400 model_id_not_pinned. modelFilter keeps chat models
+    // that handle pi's tool schemas.
+    keyHint: "Get an API key at hopscotchlabs.ai/keys (docs at docs.hopscotchlabs.ai). Model discovery requires a key.",
+    modelFilter: [
+      "z-ai/glm-5.3",
+      "anthropic/claude-sonnet-5-5",
+      "moonshot-kimi/kimi-k3.1-pro",
+    ],
+  },
   teamorouter: {
     displayName: "TeamoRouter",
     baseUrl: "https://api.teamorouter.com/v1",
