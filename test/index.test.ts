@@ -39,6 +39,7 @@ import {
   importPiAiCatalog,
   PI_AI_CATALOG_SPECIFIERS,
   mergeModelMetadata,
+  migrateDiscoveryFields,
   normalizeInput,
   normalizeTokenCount,
   promptCachingFor,
@@ -169,6 +170,41 @@ describe("LongCat API Platform", () => {
     assert.equal(direct.maxTokens, 1024);
     assert.deepEqual(nous.input, ["text"]);
     assert.equal(nous.compat, undefined);
+  });
+});
+
+describe("retired GitHub Models provider", () => {
+  const saved = (cachedModels: typeof oneModel) => ({
+    displayName: "GitHub Models", baseUrl: "https://models.github.ai/inference", apiKey: "k", cachedModels,
+  });
+
+  test("is not offered at login", () => {
+    const listed = Object.entries(TEMPLATES).filter(([key, tpl]) =>
+      /github/i.test(key) || /models\.github\.ai|models\.inference\.ai\.azure/.test(JSON.stringify(tpl)));
+    assert.deepEqual(listed, []);
+  });
+
+  // The three steps the extension runs on a saved provider at startup.
+  test("a login saved earlier is left alone by the auto-heal", () => {
+    const config = { providers: { github_models: saved(oneModel) }, previousModel: null };
+    const before = structuredClone(config);
+    assert.deepEqual(migrateDiscoveryFields(config), { healed: [], stale: [] });
+    assert.deepEqual(config, before);
+  });
+
+  test("a login saved earlier still registers, next to the other providers", () => {
+    const { pi, calls } = fakePi();
+    assert.ok(tryRegisterProvider(pi, "github_models", saved(oneModel)));
+    assert.ok(tryRegisterProvider(pi, "openrouter", {
+      displayName: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", apiKey: "k", cachedModels: oneModel,
+    }));
+    assert.deepEqual(calls.map((call) => call.key), [compatKey("github_models"), compatKey("openrouter")]);
+  });
+
+  test("the retired host's answer is a catalog failure, not a model list", async (t) => {
+    // It answers every request with 200 and the plain text "OK" (December 2026).
+    t.mock.method(globalThis, "fetch", async () => new Response("OK"));
+    await assert.rejects(fetchModels(saved([]).baseUrl, "k"));
   });
 });
 
