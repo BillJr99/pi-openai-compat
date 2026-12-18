@@ -157,6 +157,7 @@ type RawModel = {
   // Capability metadata used by different OpenAI-compatible catalogs.
   capabilities?: unknown;
   supported_endpoints?: unknown;
+  input_modalities?: unknown;
   supported_parameters?: unknown;
   supportedParameters?: unknown;
   reasoning_efforts?: unknown;
@@ -712,13 +713,13 @@ export const TEMPLATES: Record<string, {
   },
   atria_asi: {
     displayName: "Atria ASI",
-    baseUrl: "https://api.atria-asi.ai/v1",
+    baseUrl: "https://discovery-api.intern-ai.org.cn/v1",
     keyless: false,
-    // One model, Atria-Dawn-Preview: 256K context, text-only input. GET
-    // /v1/models is undocumented but registered and key-gated (it answers 401,
-    // where an unknown /v1 path answers 404), which is exactly what fetchModels
-    // already sends, so no modelsUrl or fallbackModels override is needed.
-    keyHint: "api.atria-asi.ai/console/keys (Google sign-in; keys look like atr_...; docs at api.atria-asi.ai/docs)",
+    // Atria moved here from api.atria-asi.ai, which now answers "410 Service
+    // retired" (README of github.com/atria-asi/Atria-Dawn, October 2026). The
+    // new address timed out when tried, so it has not been seen to answer.
+    // Its model is Atria-Dawn: 512K context, text-only input.
+    keyHint: "discovery.intern-ai.org.cn/token-plan (setup guide at github.com/atria-asi/Atria-Dawn)",
   },
   kilo: {
     displayName: "Kilo AI",
@@ -831,6 +832,78 @@ export const TEMPLATES: Record<string, {
     // override is needed. No modelFilter is set because the live id list could
     // not be confirmed without a key (verified November 2026).
     keyHint: "team API key from Open Math OS at os.openmathmodel.org (keys look like nuc_ak_...; teams by application at openmathmodel.org)",
+  },
+  // Below: providers llmproxy already offered, added here so both lists match.
+  // Base URLs checked in December 2026.
+  chutes: {
+    displayName: "Chutes AI",
+    baseUrl: "https://llm.chutes.ai/v1",
+    keyless: false,
+    keyHint: "chutes.ai → Get API key (prepaid credits; docs at chutes.ai/docs)",
+  },
+  deepinfra: {
+    displayName: "DeepInfra",
+    // The OpenAI-compatible API lives under /v1/openai. Its catalog also lists
+    // embedding and media models.
+    baseUrl: "https://api.deepinfra.com/v1/openai",
+    keyless: false,
+    keyHint: "deepinfra.com/dash/api_keys (docs at docs.deepinfra.com)",
+  },
+  hyperbolic: {
+    displayName: "Hyperbolic",
+    // The old api.hyperbolic.xyz/v1 API was decommissioned in 2026 (it answers
+    // "This inference endpoint has been decommissioned"). This is its successor.
+    baseUrl: "https://api.hyperbolic.ai/inference/v1",
+    keyless: false,
+    keyHint: "app.hyperbolic.ai/settings/api-keys (keys look like sk_live_...; needs a balance of at least $5)",
+  },
+  llm7: {
+    displayName: "LLM7",
+    baseUrl: "https://api.llm7.io/v1",
+    keyless: false,
+    keyHint: "dash.llm7.io (usage-based prices; docs at docs.llm7.io)",
+  },
+  nebius: {
+    displayName: "Nebius Token Factory",
+    // Formerly Nebius AI Studio (api.studio.nebius.com).
+    baseUrl: "https://api.tokenfactory.nebius.com/v1",
+    keyless: false,
+    keyHint: "tokenfactory.nebius.com → API keys (docs at docs.tokenfactory.nebius.com)",
+  },
+  novita: {
+    displayName: "Novita AI",
+    baseUrl: "https://api.novita.ai/openai/v1",
+    keyless: false,
+    keyHint: "novita.ai → API Keys (docs at docs.novita.ai)",
+  },
+  ovhcloud: {
+    displayName: "OVHcloud AI Endpoints",
+    baseUrl: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1",
+    // No keyHint: a hint makes the key required, and OVHcloud also allows
+    // anonymous calls (2 requests per minute per IP and model).
+    keyless: false,
+  },
+  pollinations: {
+    displayName: "Pollinations",
+    // The keyed API. The older anonymous text.pollinations.ai is not used here.
+    baseUrl: "https://gen.pollinations.ai/v1",
+    keyless: false,
+    keyHint: "enter.pollinations.ai/keys (use a secret sk_... key, not pk_...; docs at gen.pollinations.ai/docs)",
+    // /v1/models also lists image, audio and video models; this list is text only.
+    modelsUrl: "https://gen.pollinations.ai/text/models",
+    modelsIdField: "name",
+  },
+  requesty: {
+    displayName: "Requesty",
+    baseUrl: "https://router.requesty.ai/v1",
+    keyless: false,
+    keyHint: "app.requesty.ai → API Keys (docs at docs.requesty.ai)",
+  },
+  scaleway: {
+    displayName: "Scaleway Generative APIs",
+    baseUrl: "https://api.scaleway.ai/v1",
+    keyless: false,
+    keyHint: "Scaleway console → IAM → API keys (secret key; docs at scaleway.com/en/docs/generative-apis)",
   },
   custom: {
     displayName: "Custom Endpoint",
@@ -1170,12 +1243,12 @@ export async function fetchModels(
   }
 
   const cloudflare = isCloudflareCatalog(baseUrl);
-  const cheaperInference = url === TEMPLATES["cheaper-inference"].modelsUrl;
   return raw
     .filter((m) => {
-      // Tool use is also available on Responses-only and Messages-only models.
-      if (cheaperInference) {
-        return Array.isArray(m?.supported_endpoints) && m.supported_endpoints.includes("/v1/chat/completions");
+      // Some catalogs (Cheaper Inference, NVIDIA) publish each model's endpoints.
+      // One that lists endpoints but not Chat Completions cannot serve pi.
+      if (Array.isArray(m.supported_endpoints) && !m.supported_endpoints.includes("/v1/chat/completions")) {
+        return false;
       }
       if (keepTask === undefined) return true;
       const taskName = m.task?.name ?? "";
@@ -1206,9 +1279,11 @@ export async function fetchModels(
           normalizeTokenCount(m.max_completion_tokens, MAX_OUTPUT_TOKENS) ??
           normalizeTokenCount(top.max_completion_tokens, MAX_OUTPUT_TOKENS),
         ...normalizeRawCapabilities(m),
-        input: cheaperInference && isRecord(m.capabilities)
-          ? normalizeInput(m.capabilities.vision === true ? ["text", "image"] : ["text"])
-          : normalizeInput(m.input) ?? normalizeInput(arch.input_modalities),
+        input: normalizeInput(m.input) ?? normalizeInput(m.input_modalities) ??
+          normalizeInput(arch.input_modalities) ??
+          (isRecord(m.capabilities) && typeof m.capabilities.vision === "boolean"
+            ? (m.capabilities.vision ? ["text", "image"] : ["text"])
+            : undefined),
       };
     })
     .filter((m) => Boolean(m.id) && !(cloudflare && RETIRED_WORKERS_AI_MODELS.has(m.id)))

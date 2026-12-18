@@ -121,9 +121,9 @@ const BUILTIN = {
   },
   atria_asi: {
     displayName: "Atria ASI",
-    baseUrl: "https://api.atria-asi.ai/v1",
+    baseUrl: "https://discovery-api.intern-ai.org.cn/v1",
     keyless: false,
-    keyHint: "api.atria-asi.ai/console/keys (Google sign-in; keys look like atr_...; docs at api.atria-asi.ai/docs)",
+    keyHint: "discovery.intern-ai.org.cn/token-plan (setup guide at github.com/atria-asi/Atria-Dawn)",
   },
   meta_muse: {
     displayName: "Meta Muse",
@@ -200,6 +200,78 @@ const BUILTIN = {
     keyless: false,
     promptUrl: true,
   },
+  // Below: providers llmproxy already offered, added here to match index.ts.
+  // Base URLs checked in December 2026.
+  chutes: {
+    displayName: "Chutes AI",
+    baseUrl: "https://llm.chutes.ai/v1",
+    keyless: false,
+    keyHint: "chutes.ai → Get API key (prepaid credits; docs at chutes.ai/docs)",
+  },
+  deepinfra: {
+    displayName: "DeepInfra",
+    // The OpenAI-compatible API lives under /v1/openai. Its catalog also lists
+    // embedding and media models.
+    baseUrl: "https://api.deepinfra.com/v1/openai",
+    keyless: false,
+    keyHint: "deepinfra.com/dash/api_keys (docs at docs.deepinfra.com)",
+  },
+  hyperbolic: {
+    displayName: "Hyperbolic",
+    // The old api.hyperbolic.xyz/v1 API was decommissioned in 2026 (it answers
+    // "This inference endpoint has been decommissioned"). This is its successor.
+    baseUrl: "https://api.hyperbolic.ai/inference/v1",
+    keyless: false,
+    keyHint: "app.hyperbolic.ai/settings/api-keys (keys look like sk_live_...; needs a balance of at least $5)",
+  },
+  llm7: {
+    displayName: "LLM7",
+    baseUrl: "https://api.llm7.io/v1",
+    keyless: false,
+    keyHint: "dash.llm7.io (usage-based prices; docs at docs.llm7.io)",
+  },
+  nebius: {
+    displayName: "Nebius Token Factory",
+    // Formerly Nebius AI Studio (api.studio.nebius.com).
+    baseUrl: "https://api.tokenfactory.nebius.com/v1",
+    keyless: false,
+    keyHint: "tokenfactory.nebius.com → API keys (docs at docs.tokenfactory.nebius.com)",
+  },
+  novita: {
+    displayName: "Novita AI",
+    baseUrl: "https://api.novita.ai/openai/v1",
+    keyless: false,
+    keyHint: "novita.ai → API Keys (docs at docs.novita.ai)",
+  },
+  ovhcloud: {
+    displayName: "OVHcloud AI Endpoints",
+    baseUrl: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1",
+    // No keyHint: a hint makes the key required, and OVHcloud also allows
+    // anonymous calls (2 requests per minute per IP and model).
+    keyless: false,
+  },
+  pollinations: {
+    displayName: "Pollinations",
+    // The keyed API. The older anonymous text.pollinations.ai is not used here.
+    baseUrl: "https://gen.pollinations.ai/v1",
+    keyless: false,
+    keyHint: "enter.pollinations.ai/keys (use a secret sk_... key, not pk_...; docs at gen.pollinations.ai/docs)",
+    // /v1/models also lists image, audio and video models; this list is text only.
+    modelsUrl: "https://gen.pollinations.ai/text/models",
+    modelsIdField: "name",
+  },
+  requesty: {
+    displayName: "Requesty",
+    baseUrl: "https://router.requesty.ai/v1",
+    keyless: false,
+    keyHint: "app.requesty.ai → API Keys (docs at docs.requesty.ai)",
+  },
+  scaleway: {
+    displayName: "Scaleway Generative APIs",
+    baseUrl: "https://api.scaleway.ai/v1",
+    keyless: false,
+    keyHint: "Scaleway console → IAM → API keys (secret key; docs at scaleway.com/en/docs/generative-apis)",
+  },
 };
 
 // README "Auth" column text for the built-in providers, used only by patchreadme.
@@ -207,13 +279,13 @@ const BUILTIN_AUTH = {
   xkiro: "`sk-xt-...` key from the xKiro console at xkiro.com (docs.xkiro.com)",
   aihubmix: "API key from console.aihubmix.com (docs.aihubmix.com); chat is served from aihubmix.com/v1, not the catalog-only /api/v1",
   lunomi: "API key from lunomi.io/keys (lunomi.io/docs)",
-  "cheaper-inference": "Key with Run inference access from cheaperinference.com/dashboard/keys",
+  "cheaper-inference": "Key with Run inference access from cheaperinference.com/dashboard/keys. Paid reseller that does not name its main upstream, may keep request content unless zero data retention is on, and does not refund wallet balances",
   atlara: "API key from cloud.atlara.ai (cloud.atlara.ai/docs)",
   teamorouter: "`sk-teamo-...` key from teamorouter.com (teamorouter.com/docs)",
   gmi: "API key from console.gmicloud.ai → Organization Settings → API Keys",
   tokenharbor: "`thk_live_...` Universal Key from tokenharbor.ai/dashboard/api-keys",
   tokenrouter: "API key from the TokenRouter console at tokenrouter.com (model prices at tokenrouter.com/models)",
-  atria_asi: "`atr_...` key from api.atria-asi.ai/console/keys (Google sign-in)",
+  atria_asi: "Key from the console at discovery.intern-ai.org.cn/token-plan",
   meta_muse: "API key from the Meta developer console at dev.meta.ai (Chat Completions; models pinned to Muse Wonder/Spark/Ember)",
   kilo: "API key from app.kilo.ai → Your Profile (personal account), at the bottom of the page; needs account credits",
   modelscope: "`ms-...` SDK token from modelscope.cn/my/myaccesstoken",
@@ -226,6 +298,16 @@ const BUILTIN_AUTH = {
   docker_model_runner: "Optional bearer token; leave blank for a default local install",
   magnitude: "Optional bearer token on the same machine; required from other devices (Magnitude → Settings → Network access)",
   openmathmodel: "`nuc_ak_...` team API key from Open Math OS at os.openmathmodel.org (teams by application at openmathmodel.org)",
+  chutes: "API key from chutes.ai (chutes.ai/docs); prepaid credits",
+  deepinfra: "API key from deepinfra.com/dash/api_keys (docs.deepinfra.com); the catalog also lists embedding and media models",
+  hyperbolic: "`sk_live_...` key from app.hyperbolic.ai/settings/api-keys; needs a balance of at least $5. The older `api.hyperbolic.xyz/v1` address is shut down",
+  llm7: "API key from dash.llm7.io (docs.llm7.io); usage-based prices; the catalog also lists image and audio models",
+  nebius: "API key from tokenfactory.nebius.com (docs.tokenfactory.nebius.com); formerly Nebius AI Studio",
+  novita: "API key from novita.ai (docs.novita.ai)",
+  ovhcloud: "Optional API key from the OVHcloud control panel (Public Cloud, AI Endpoints); leave blank for anonymous use (2 requests per minute per IP and model)",
+  pollinations: "Secret `sk_...` key from enter.pollinations.ai/keys (gen.pollinations.ai/docs); text models only",
+  requesty: "API key from app.requesty.ai (docs.requesty.ai)",
+  scaleway: "Secret key of a Scaleway API key (console, IAM, API keys)",
 };
 
 /**
@@ -295,8 +377,7 @@ function templateMenu(indexPath) {
 
 /** Mirror of fetchModels() in index.ts: normalize the catalog payload, honour
  *  the id-field / task overrides, drop empty ids, sort by id. */
-function normalizeModels(body, idField, keepTask, catalogUrl) {
-  const cheaperInference = catalogUrl === BUILTIN["cheaper-inference"].modelsUrl;
+function normalizeModels(body, idField, keepTask) {
   const json = JSON.parse(body);
   let raw;
   if (Array.isArray(json)) raw = json;
@@ -309,9 +390,7 @@ function normalizeModels(body, idField, keepTask, catalogUrl) {
   const field = idField || "id";
   return raw
     .filter((m) => {
-      if (cheaperInference) {
-        return Array.isArray(m?.supported_endpoints) && m.supported_endpoints.includes("/v1/chat/completions");
-      }
+      if (Array.isArray(m?.supported_endpoints) && !m.supported_endpoints.includes("/v1/chat/completions")) return false;
       if (!keepTask) return true;
       const name = (m && m.task && m.task.name) || "";
       return name.toLowerCase() === keepTask.toLowerCase();
@@ -320,10 +399,9 @@ function normalizeModels(body, idField, keepTask, catalogUrl) {
       const rawId = m ? m[field] : undefined;
       const id = typeof rawId === "string" ? rawId : typeof rawId === "number" ? String(rawId) : "";
       const out = { id };
-      if (cheaperInference && m.capabilities) {
-        out.input = m.capabilities.vision === true ? ["text", "image"] : ["text"];
-        if (typeof m.capabilities.reasoning === "boolean") out.reasoning = m.capabilities.reasoning;
-      }
+      const caps = (m && m.capabilities) || {};
+      if (typeof caps.vision === "boolean") out.input = caps.vision ? ["text", "image"] : ["text"];
+      if (typeof caps.reasoning === "boolean") out.reasoning = caps.reasoning;
       // Mirrors normalizeTokenCount() in index.ts: the catalog is untrusted,
       // so a non-numeric or absurd token count is dropped/clamped rather than
       // written into config.json.
@@ -361,9 +439,9 @@ if (cmd === "menu") {
   process.stdout.write(JSON.stringify(templateMenu(args[0])));
 
 } else if (cmd === "models") {
-  // args: bodyFile idField keepTask modelFilterJson catalogUrl
-  const [bodyFile, idField, keepTask, filterJson, catalogUrl] = args;
-  let models = normalizeModels(fs.readFileSync(bodyFile, "utf8"), idField || null, keepTask || null, catalogUrl);
+  // args: bodyFile idField keepTask modelFilterJson
+  const [bodyFile, idField, keepTask, filterJson] = args;
+  let models = normalizeModels(fs.readFileSync(bodyFile, "utf8"), idField || null, keepTask || null);
   const filter = filterJson ? JSON.parse(filterJson) : null;
   if (Array.isArray(filter) && filter.length) {
     const set = new Set(filter);
@@ -411,18 +489,22 @@ if (cmd === "menu") {
 } else if (cmd === "patch-index") {
   // args: indexPath key tplJson  — insert a TEMPLATES entry before `custom:`
   const [indexPath, key, tplJson] = args;
-  const tpl = JSON.parse(tplJson);
+  // The prompts cover only the basic fields; BUILTIN supplies the discovery ones.
+  const tpl = { ...BUILTIN[key], ...JSON.parse(tplJson) };
   const src = fs.readFileSync(indexPath, "utf8");
   const existing = parseTemplates(indexPath);
   if (existing && key in existing) { process.stdout.write("present"); process.exit(0); }
   const anchor = src.indexOf("\n  custom: {");
   if (anchor === -1) { process.stdout.write("noanchor"); process.exit(0); }
-  const lines = ["  " + key + ": {"];
+  const lines = ["  " + JSON.stringify(key) + ": {"];
   lines.push('    displayName: ' + JSON.stringify(tpl.displayName) + ",");
   lines.push('    baseUrl: ' + JSON.stringify(tpl.baseUrl) + ",");
   lines.push('    keyless: ' + (tpl.keyless ? "true" : "false") + ",");
   if (tpl.keyHint) lines.push('    keyHint: ' + JSON.stringify(tpl.keyHint) + ",");
   if (tpl.promptUrl) lines.push("    promptUrl: true,");
+  for (const f of ["modelFilter", "fallbackModels", "modelsUrl", "modelsIdField", "modelsKeepTask"]) {
+    if (tpl[f]) lines.push("    " + f + ": " + JSON.stringify(tpl[f]) + ",");
+  }
   lines.push("  },");
   const block = "\n" + lines.join("\n");
   writeAtomic(indexPath, src.slice(0, anchor) + block + src.slice(anchor), null);
@@ -657,7 +739,7 @@ HTTP_CODE="$(curl -sS -o "$BODY" -w '%{http_code}' --max-time 45 \
 
 MODELS_JSON=""
 if [ "$HTTP_CODE" = "200" ]; then
-  if MODELS_JSON="$(node_helper models "$BODY" "$MODELS_ID_FIELD" "$MODELS_KEEP_TASK" "$MODEL_FILTER" "$FETCH_URL" 2>"$TMPDIR_RUN/err")"; then
+  if MODELS_JSON="$(node_helper models "$BODY" "$MODELS_ID_FIELD" "$MODELS_KEEP_TASK" "$MODEL_FILTER" 2>"$TMPDIR_RUN/err")"; then
     [ -s "$TMPDIR_RUN/err" ] && cat "$TMPDIR_RUN/err"
   else
     echo "  Could not read the catalog payload: $(cat "$TMPDIR_RUN/err")"
