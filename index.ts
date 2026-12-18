@@ -156,6 +156,7 @@ type RawModel = {
   task?: { name?: string };
   // Capability metadata used by different OpenAI-compatible catalogs.
   capabilities?: unknown;
+  supported_endpoints?: unknown;
   supported_parameters?: unknown;
   supportedParameters?: unknown;
   reasoning_efforts?: unknown;
@@ -670,6 +671,13 @@ export const TEMPLATES: Record<string, {
       "qwen4-35b-a3b-uncensored-nothink",
     ],
   },
+  "cheaper-inference": {
+    displayName: "Cheaper Inference",
+    baseUrl: "https://api.cheaperinference.com/v1",
+    keyless: false,
+    keyHint: "Create a key with Run inference access at cheaperinference.com/dashboard/keys.",
+    modelsUrl: "https://api.cheaperinference.com/v1/models?type=text&streaming=true&feature=tool-use",
+  },
   atlara: {
     displayName: "Atlara",
     baseUrl: "https://api.atlara.ai/v1",
@@ -1173,8 +1181,13 @@ export async function fetchModels(
   }
 
   const cloudflare = isCloudflareCatalog(baseUrl);
+  const cheaperInference = url === TEMPLATES["cheaper-inference"].modelsUrl;
   return raw
     .filter((m) => {
+      // Tool use is also available on Responses-only and Messages-only models.
+      if (cheaperInference) {
+        return Array.isArray(m?.supported_endpoints) && m.supported_endpoints.includes("/v1/chat/completions");
+      }
       if (keepTask === undefined) return true;
       const taskName = m.task?.name ?? "";
       return taskName.toLowerCase() === keepTask.toLowerCase();
@@ -1204,7 +1217,9 @@ export async function fetchModels(
           normalizeTokenCount(m.max_completion_tokens, MAX_OUTPUT_TOKENS) ??
           normalizeTokenCount(top.max_completion_tokens, MAX_OUTPUT_TOKENS),
         ...normalizeRawCapabilities(m),
-        input: normalizeInput(m.input) ?? normalizeInput(arch.input_modalities),
+        input: cheaperInference && isRecord(m.capabilities)
+          ? normalizeInput(m.capabilities.vision === true ? ["text", "image"] : ["text"])
+          : normalizeInput(m.input) ?? normalizeInput(arch.input_modalities),
       };
     })
     .filter((m) => Boolean(m.id) && !(cloudflare && RETIRED_WORKERS_AI_MODELS.has(m.id)))
