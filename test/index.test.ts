@@ -95,6 +95,29 @@ describe("Lunomi", () => {
   });
 });
 
+describe("Cheaper Inference", () => {
+  test("discovers streaming tool models and excludes Responses-only entries", async (t) => {
+    const template = TEMPLATES["cheaper-inference"];
+    assert.equal(template.keyless, false);
+    assert.equal(template.baseUrl, "https://api.cheaperinference.com/v1");
+    const fetch = t.mock.method(globalThis, "fetch", async (_url: string, _options: RequestInit) =>
+      new Response(JSON.stringify({ data: [
+        { id: "other", supported_endpoints: ["/v1/responses"] },
+        { id: "gpt-5.4-mini", supported_endpoints: ["/v1/chat/completions", "/v1/responses"],
+          context_length: 128000, max_output_tokens: 8192, capabilities: { vision: true, reasoning: true } },
+      ] })));
+    const models = await fetchModels(template.baseUrl, "fixture-key", { url: template.modelsUrl });
+    const [url, options] = fetch.mock.calls[0].arguments;
+    assert.equal(url, "https://api.cheaperinference.com/v1/models?type=text&streaming=true&feature=tool-use");
+    assert.equal(new Headers(options.headers).get("authorization"), "Bearer fixture-key");
+    assert.deepEqual(models.map((m) => m.id), ["gpt-5.4-mini"]);
+    assert.equal(models[0].contextWindow, 128000);
+    assert.equal(models[0].maxTokens, 8192);
+    assert.equal(models[0].reasoning, true);
+    assert.deepEqual(models[0].input, ["text", "image"]);
+  });
+});
+
 describe("Atlara", () => {
   test("requires a key and discovers chat models from the typed catalog", () => {
     const template = TEMPLATES.atlara;

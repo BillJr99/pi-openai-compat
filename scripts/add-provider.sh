@@ -78,6 +78,13 @@ const BUILTIN = {
       "qwen4-35b-a3b-uncensored-nothink",
     ],
   },
+  "cheaper-inference": {
+    displayName: "Cheaper Inference",
+    baseUrl: "https://api.cheaperinference.com/v1",
+    keyless: false,
+    keyHint: "Create a key with Run inference access at cheaperinference.com/dashboard/keys.",
+    modelsUrl: "https://api.cheaperinference.com/v1/models?type=text&streaming=true&feature=tool-use",
+  },
   atlara: {
     displayName: "Atlara",
     baseUrl: "https://api.atlara.ai/v1",
@@ -200,6 +207,7 @@ const BUILTIN_AUTH = {
   xkiro: "`sk-xt-...` key from the xKiro console at xkiro.com (docs.xkiro.com)",
   aihubmix: "API key from console.aihubmix.com (docs.aihubmix.com); chat is served from aihubmix.com/v1, not the catalog-only /api/v1",
   lunomi: "API key from lunomi.io/keys (lunomi.io/docs)",
+  "cheaper-inference": "Key with Run inference access from cheaperinference.com/dashboard/keys",
   atlara: "API key from cloud.atlara.ai (cloud.atlara.ai/docs)",
   teamorouter: "`sk-teamo-...` key from teamorouter.com (teamorouter.com/docs)",
   gmi: "API key from console.gmicloud.ai → Organization Settings → API Keys",
@@ -287,7 +295,8 @@ function templateMenu(indexPath) {
 
 /** Mirror of fetchModels() in index.ts: normalize the catalog payload, honour
  *  the id-field / task overrides, drop empty ids, sort by id. */
-function normalizeModels(body, idField, keepTask) {
+function normalizeModels(body, idField, keepTask, catalogUrl) {
+  const cheaperInference = catalogUrl === BUILTIN["cheaper-inference"].modelsUrl;
   const json = JSON.parse(body);
   let raw;
   if (Array.isArray(json)) raw = json;
@@ -300,6 +309,9 @@ function normalizeModels(body, idField, keepTask) {
   const field = idField || "id";
   return raw
     .filter((m) => {
+      if (cheaperInference) {
+        return Array.isArray(m?.supported_endpoints) && m.supported_endpoints.includes("/v1/chat/completions");
+      }
       if (!keepTask) return true;
       const name = (m && m.task && m.task.name) || "";
       return name.toLowerCase() === keepTask.toLowerCase();
@@ -308,6 +320,10 @@ function normalizeModels(body, idField, keepTask) {
       const rawId = m ? m[field] : undefined;
       const id = typeof rawId === "string" ? rawId : typeof rawId === "number" ? String(rawId) : "";
       const out = { id };
+      if (cheaperInference && m.capabilities) {
+        out.input = m.capabilities.vision === true ? ["text", "image"] : ["text"];
+        if (typeof m.capabilities.reasoning === "boolean") out.reasoning = m.capabilities.reasoning;
+      }
       // Mirrors normalizeTokenCount() in index.ts: the catalog is untrusted,
       // so a non-numeric or absurd token count is dropped/clamped rather than
       // written into config.json.
@@ -345,9 +361,9 @@ if (cmd === "menu") {
   process.stdout.write(JSON.stringify(templateMenu(args[0])));
 
 } else if (cmd === "models") {
-  // args: bodyFile idField keepTask modelFilterJson
-  const [bodyFile, idField, keepTask, filterJson] = args;
-  let models = normalizeModels(fs.readFileSync(bodyFile, "utf8"), idField || null, keepTask || null);
+  // args: bodyFile idField keepTask modelFilterJson catalogUrl
+  const [bodyFile, idField, keepTask, filterJson, catalogUrl] = args;
+  let models = normalizeModels(fs.readFileSync(bodyFile, "utf8"), idField || null, keepTask || null, catalogUrl);
   const filter = filterJson ? JSON.parse(filterJson) : null;
   if (Array.isArray(filter) && filter.length) {
     const set = new Set(filter);
@@ -641,7 +657,7 @@ HTTP_CODE="$(curl -sS -o "$BODY" -w '%{http_code}' --max-time 45 \
 
 MODELS_JSON=""
 if [ "$HTTP_CODE" = "200" ]; then
-  if MODELS_JSON="$(node_helper models "$BODY" "$MODELS_ID_FIELD" "$MODELS_KEEP_TASK" "$MODEL_FILTER" 2>"$TMPDIR_RUN/err")"; then
+  if MODELS_JSON="$(node_helper models "$BODY" "$MODELS_ID_FIELD" "$MODELS_KEEP_TASK" "$MODEL_FILTER" "$FETCH_URL" 2>"$TMPDIR_RUN/err")"; then
     [ -s "$TMPDIR_RUN/err" ] && cat "$TMPDIR_RUN/err"
   else
     echo "  Could not read the catalog payload: $(cat "$TMPDIR_RUN/err")"
