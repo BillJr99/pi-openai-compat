@@ -110,8 +110,8 @@ interface ProviderConfig {
   apiKey: string | null;
   cachedModels: CachedModel[];
   // Optional model-discovery overrides for providers whose /models endpoint
-  // lives at a non-standard path / shape (e.g. GitHub Models' /catalog/models,
-  // Cloudflare Workers AI's /ai/models/search). Persisted on the provider so
+  // lives at a non-standard path / shape (e.g. Cloudflare Workers AI's
+  // /ai/models/search). Persisted on the provider so
   // session_start re-fetches (when cachedModels is empty) use the override
   // rather than the broken default <baseUrl>/models path.
   modelsUrl?: string;
@@ -431,16 +431,6 @@ export const TEMPLATES: Record<string, {
     baseUrl: "https://api.cerebras.ai/v1",
     keyless: false,
     keyHint: "cloud.cerebras.ai",
-  },
-  github_models: {
-    displayName: "GitHub Models",
-    // The legacy Azure endpoint (models.inference.ai.azure.com) was retired.
-    // Chat now lives under /inference, and the catalog under /catalog/models
-    // on the same host — different path entirely, hence the modelsUrl override.
-    baseUrl: "https://models.github.ai/inference",
-    keyless: false,
-    keyHint: "github.com/settings/tokens (fine-grained: Models → read)",
-    modelsUrl: "https://models.github.ai/catalog/models",
   },
   sambanova: {
     displayName: "SambaNova",
@@ -944,7 +934,7 @@ function saveConfig(config: ExtensionConfig): void {
 // (e.g. Cloudflare Workers AI's 405). When a provider's saved baseUrl still
 // matches its template — so we can recover any account-id/slug placeholders —
 // we backfill the discovery fields from the template. Providers whose baseUrl
-// no longer matches the template (e.g. GitHub Models' retired Azure host) can't
+// no longer matches the template (e.g. after the provider changed hosts) can't
 // be healed safely and are reported so the user can re-run /compat-login.
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -998,7 +988,7 @@ function applyPlaceholders(url: string, values: Record<string, string>): string 
  * `healed` is non-empty. `stale` lists the provider *keys* that need a manual
  * re-login (the caller resolves display names and dedupes notifications).
  */
-function migrateDiscoveryFields(config: ExtensionConfig): { healed: string[]; stale: string[] } {
+export function migrateDiscoveryFields(config: ExtensionConfig): { healed: string[]; stale: string[] } {
   const healed: string[] = [];
   const stale: string[] = [];
 
@@ -1122,8 +1112,7 @@ export async function fetchModels(
   apiKey: string | null,
   overrides: FetchOverrides = {},
 ): Promise<CachedModel[]> {
-  // Honor a per-provider override (e.g. GitHub Models' /catalog/models lives
-  // on a different path than its inference endpoint; Cloudflare Workers AI's
+  // Honor a per-provider override (e.g. Cloudflare Workers AI's
   // catalog is at /ai/models/search). Fall back to <baseUrl>/models otherwise.
   const url = overrides.url ?? `${baseUrl.replace(/\/+$/, "")}/models`;
   const idField = overrides.idField ?? "id";
@@ -1931,7 +1920,7 @@ export default async function (pi: ExtensionAPI) {
       let baseUrl = tpl.baseUrl;
       // modelsUrl tracks the discovery URL through the same placeholder
       // substitutions baseUrl goes through, so providers that put the model
-      // catalog on a different path (GitHub Models, Cloudflare Workers AI)
+      // catalog on a different path (Cloudflare Workers AI)
       // get a fully-resolved URL by the time we call fetchModels.
       let modelsUrl: string | undefined = tpl.modelsUrl;
       if (key === "cloudflare_workers") {

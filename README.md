@@ -62,7 +62,6 @@ If pi is already running when you install, type `/reload` first.
 | **Venice AI** | `https://api.venice.ai/api/v1` | API key from venice.ai/settings/api |
 | **Fireworks AI** | `https://api.fireworks.ai/inference/v1` | API key from fireworks.ai/account/api-keys |
 | **Together AI** | `https://api.together.xyz/v1` | API key from api.together.ai/settings/api-keys |
-| **GitHub Models** | `https://models.github.ai/inference` | GitHub PAT — fine-grained, `Models → read` |
 | **Cloudflare Workers AI** | `https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1` | API token from dash.cloudflare.com (`Workers AI: Read`) |
 | **Cloudflare AI Gateway** | `https://gateway.ai.cloudflare.com/v1/{account}/{gateway}/openai` | API token from dash.cloudflare.com (`AI Gateway: Run` + `Workers AI: Read`) |
 | **Vercel AI Gateway** | `https://ai-gateway.vercel.sh/v1` | API key from vercel.com |
@@ -135,7 +134,6 @@ pricing before use. [Model limits](https://longcat.chat/platform/docs/api/model-
 >
 > | Provider | Default `/models` symptom | Handling |
 > |---|---|---|
-> | **GitHub Models** | HTTP 404 at `<base_url>/models` (catalog is at `/catalog/models`, not `/inference/models`) | Live discovery — `modelsUrl: https://models.github.ai/catalog/models` |
 > | **Cloudflare Workers AI** | HTTP 405 (no `GET /v1/models`; real catalog at `/ai/models/search`, id field is `name`, mixed task types) | Live discovery — `modelsUrl: …/ai/models/search`, `modelsIdField: name`, `modelsKeepTask: "Text Generation"` |
 > | **Cloudflare AI Gateway** | HTTP 401 (token missing `AI Gateway: Run`) or HTTP 400 *"Please configure AI Gateway"* (gateway slug doesn't exist, or the upstream isn't configured on it) | Built-in fallback list |
 > | **Hugging Face** | Returns HTML rather than JSON | Built-in fallback list |
@@ -145,9 +143,14 @@ pricing before use. [Model limits](https://longcat.chat/platform/docs/api/model-
 > `modelsKeepTask` fields. On startup the extension backfills them from the
 > template whenever it can do so without prompting — i.e. when your saved base
 > URL still matches the template (Cloudflare Workers AI). When the base URL
-> itself changed (e.g. GitHub Models' retired `models.inference.ai.azure.com`
-> host), it can't be migrated silently and you'll get a one-time notice to run
-> `/compat-login`.
+> itself changed, it can't be migrated silently and you'll get a one-time notice
+> to run `/compat-login`.
+>
+> **Retired: GitHub Models.** GitHub
+> [shut the service down on 30 July 2026](https://github.blog/changelog/2026-08-09-github-models-is-now-retired/),
+> so it is no longer in the list above. A login you saved earlier still loads
+> and does not affect your other providers, but its models no longer answer.
+> Run `/compat-logout` to remove it.
 
 ---
 
