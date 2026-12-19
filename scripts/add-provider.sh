@@ -85,6 +85,12 @@ const BUILTIN = {
     keyHint: "Create a key with Run inference access at cheaperinference.com/dashboard/keys.",
     modelsUrl: "https://api.cheaperinference.com/v1/models?type=text&streaming=true&feature=tool-use",
   },
+  bambooed: {
+    displayName: "Bambooed",
+    baseUrl: "https://bambooed.ai/v1",
+    keyless: false,
+    keyHint: "Create a key in your account at bambooed.ai (docs at bambooed.ai/llms.txt). Needs a paid plan or prepaid credits.",
+  },
   atlara: {
     displayName: "Atlara",
     baseUrl: "https://api.atlara.ai/v1",
@@ -289,6 +295,7 @@ const BUILTIN_AUTH = {
   aihubmix: "API key from console.aihubmix.com (docs.aihubmix.com); chat is served from aihubmix.com/v1, not the catalog-only /api/v1",
   lunomi: "API key from lunomi.io/keys (lunomi.io/docs)",
   "cheaper-inference": "Key with Run inference access from cheaperinference.com/dashboard/keys. Paid reseller that does not name its main upstream, may keep request content unless zero data retention is on, and does not refund wallet balances",
+  bambooed: "API key from your account at bambooed.ai (bambooed.ai/llms.txt). Needs a paid plan or prepaid credits",
   atlara: "API key from cloud.atlara.ai (cloud.atlara.ai/docs)",
   teamorouter: "`sk-teamo-...` key from teamorouter.com (teamorouter.com/docs)",
   gmi: "API key from console.gmicloud.ai → Organization Settings → API Keys",
@@ -412,6 +419,16 @@ function normalizeModels(body, idField, keepTask) {
       const caps = (m && m.capabilities) || {};
       if (typeof caps.vision === "boolean") out.input = caps.vision ? ["text", "image"] : ["text"];
       if (typeof caps.reasoning === "boolean") out.reasoning = caps.reasoning;
+      // Bambooed: thinking {supported, efforts}, as normalizeRawCapabilities() reads it.
+      const thinking = (m && m.thinking) || {};
+      if (out.reasoning === undefined && typeof thinking.supported === "boolean") out.reasoning = thinking.supported;
+      if (out.reasoning && Array.isArray(thinking.efforts)) {
+        out.thinkingLevelMap = {};
+        if (thinking.efforts.includes("off")) out.thinkingLevelMap.off = "off";
+        for (const level of ["minimal", "low", "medium", "high", "xhigh", "max"]) {
+          out.thinkingLevelMap[level] = thinking.efforts.includes(level) ? level : null;
+        }
+      }
       // Mirrors normalizeTokenCount() in index.ts: the catalog is untrusted,
       // so a non-numeric or absurd token count is dropped/clamped rather than
       // written into config.json.
@@ -797,6 +814,12 @@ MODEL_COUNT=0
 # that is not there, never for a credential that was refused. Falling back on a
 # 401/403 would write a provider that looks healthy in /model and fails on every
 # completion, which is worse than saying the key was rejected.
+if [ "$HTTP_CODE" = "403" ] && grep -q 'challenges.cloudflare.com\|<title>Just a moment' "$BODY"; then
+  echo "  Cloudflare asked for a browser check, so the request never reached the"
+  echo "  provider and the key was not tested. Try another network, or ask the"
+  echo "  provider to allow yours. Nothing was saved."
+  exit 1
+fi
 if [ "$MODEL_COUNT" = "0" ] && { [ "$HTTP_CODE" = "401" ] || [ "$HTTP_CODE" = "403" ]; }; then
   echo "  The provider rejected the API key (HTTP $HTTP_CODE)."
   echo "  Not using the built-in model list: that would save a provider whose"

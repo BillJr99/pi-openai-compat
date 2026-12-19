@@ -161,6 +161,8 @@ type RawModel = {
   top_provider?: unknown;
   architecture?: unknown;
   reasoning?: unknown;
+  // Bambooed: {supported: boolean, default, efforts: [...]}.
+  thinking?: unknown;
   input?: unknown;
   task?: { name?: string };
   // Capability metadata used by different OpenAI-compatible catalogs.
@@ -275,7 +277,7 @@ export function normalizeReasoningEffortMap(value: unknown): Record<string, stri
  * OpenAI-compatible model catalogs.
  *
  * A direct boolean is authoritative (including `false`). Otherwise we accept
- * `capabilities.reasoning`, a reasoning entry in `supported_parameters`, or
+ * `capabilities.reasoning`, `thinking.supported`, a reasoning entry in `supported_parameters`, or
  * an advertised `reasoning_efforts` list. These signals only add capability;
  * they never turn an explicitly non-reasoning model into a reasoning model.
  */
@@ -289,6 +291,8 @@ export function normalizeRawCapabilities(raw: RawModel): Pick<CachedModel, "reas
     reasoning = true;
   } else if (isRecord(raw.capabilities) && typeof raw.capabilities.reasoning === "boolean") {
     reasoning = raw.capabilities.reasoning;
+  } else if (isRecord(raw.thinking) && typeof raw.thinking.supported === "boolean") {
+    reasoning = raw.thinking.supported;
   }
 
   const parameters = raw.supported_parameters ?? raw.supportedParameters;
@@ -302,7 +306,8 @@ export function normalizeRawCapabilities(raw: RawModel): Pick<CachedModel, "reas
   });
 
   const efforts = raw.reasoning_efforts ?? raw.reasoningEfforts ??
-    (isRecord(raw.reasoning) ? (raw.reasoning.supported_efforts ?? raw.reasoning.efforts) : undefined);
+    (isRecord(raw.reasoning) ? (raw.reasoning.supported_efforts ?? raw.reasoning.efforts) : undefined) ??
+    (isRecord(raw.thinking) ? raw.thinking.efforts : undefined);
   const effortMap = normalizeReasoningEffortMap(efforts);
   if (reasoning === undefined && (parametersIncludeReasoning || hasPositiveThinkingLevel(effortMap))) {
     reasoning = true;
@@ -684,6 +689,14 @@ export const TEMPLATES: Record<string, {
     keyless: false,
     keyHint: "Create a key with Run inference access at cheaperinference.com/dashboard/keys.",
     modelsUrl: "https://api.cheaperinference.com/v1/models?type=text&streaming=true&feature=tool-use",
+  },
+  bambooed: {
+    displayName: "Bambooed",
+    baseUrl: "https://bambooed.ai/v1",
+    keyless: false,
+    // The catalog lists ids and thinking levels but no token limits; see
+    // BAMBOOED_LIMITS.
+    keyHint: "Create a key in your account at bambooed.ai (docs at bambooed.ai/llms.txt). Needs a paid plan or prepaid credits.",
   },
   atlara: {
     displayName: "Atlara",
@@ -1268,7 +1281,12 @@ export async function fetchModels(
     // Carry the status on the error. Callers need to tell "this endpoint is
     // not there" from "your key is wrong", and parsing it back out of the
     // message would break the moment the wording changes.
-    const err = new Error(`HTTP ${resp.status} from ${url}: ${snippet}`) as CatalogError;
+    // A Cloudflare browser check is about the network, not the key, and its
+    // body is an HTML page that says neither.
+    const detail = resp.headers?.get("cf-mitigated") === "challenge"
+      ? "Cloudflare asked for a browser check, so the request never reached the provider. The key was not tested; try another network or ask the provider to allow yours."
+      : snippet;
+    const err = new Error(`HTTP ${resp.status} from ${url}: ${detail}`) as CatalogError;
     err.status = resp.status;
     throw err;
   }
@@ -1722,6 +1740,18 @@ function normalizeLifetimes(value: unknown): PromptCacheLifetimes | undefined {
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
+/** Token limits documented at bambooed.ai/llms.txt; its catalog omits them. */
+const BAMBOOED_LIMITS: Record<string, { contextWindow: number; maxTokens?: number }> = {
+  "panda-1": { contextWindow: 32_768 },
+  "panda-1-mini": { contextWindow: 16_384 },
+  // The output limit leaves room for a prompt inside the 8K window.
+  "panda-1-nano": { contextWindow: 8_192, maxTokens: 2_048 },
+  // A page needs a long answer; 12,288 is the budget Bambooed recommends.
+  "pandesign-1": { contextWindow: 32_768, maxTokens: 12_288 },
+  // It may route to any Panda model, so use the smallest window.
+  "bambooed-auto": { contextWindow: 8_192, maxTokens: 2_048 },
+};
+
 export function buildProviderModels(
   models: CachedModel[],
   nativeModels: readonly NativeCatalogModel[] = [],
@@ -1729,9 +1759,11 @@ export function buildProviderModels(
   caching?: ResolvedPromptCaching,
 ) {
   const directLongCat = normalizeEndpoint(compatBaseUrl) === TEMPLATES.longcat.baseUrl;
+  const bambooed = normalizeEndpoint(compatBaseUrl) === TEMPLATES.bambooed.baseUrl;
   return models.map((m) => {
     const id = m.id;
     const longCat25 = directLongCat && id === "LongCat-2.5";
+    const limits = bambooed ? BAMBOOED_LIMITS[id] : undefined;
     const inferred = inferNativeModelMetadata(id, nativeModels, compatBaseUrl);
     // cachedModels is a hand-editable file, so every field is validated at
     // this single choke point before pi sees it.
@@ -1768,8 +1800,8 @@ export function buildProviderModels(
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
       // Re-validated here as well as at fetch time: cachedModels is a
       // hand-editable file, so this is the single choke point pi sees.
-      contextWindow: normalizeTokenCount(m.contextWindow, MAX_CONTEXT_WINDOW) ?? (longCat25 ? 1_048_576 : 128_000),
-      maxTokens: normalizeTokenCount(m.maxTokens, MAX_OUTPUT_TOKENS) ?? (longCat25 ? 262_144 : 4_096),
+      contextWindow: normalizeTokenCount(m.contextWindow, MAX_CONTEXT_WINDOW) ?? limits?.contextWindow ?? (longCat25 ? 1_048_576 : 128_000),
+      maxTokens: normalizeTokenCount(m.maxTokens, MAX_OUTPUT_TOKENS) ?? limits?.maxTokens ?? (longCat25 ? 262_144 : 4_096),
       ...(thinkingLevelMap ? { thinkingLevelMap } : {}),
       ...(m.samplingParams ? { samplingParams: m.samplingParams } : {}),
       ...(compat ? { compat } : {}),

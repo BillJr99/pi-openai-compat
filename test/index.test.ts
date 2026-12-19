@@ -107,6 +107,46 @@ describe("Lunomi", () => {
   });
 });
 
+describe("Bambooed", () => {
+  // Trimmed copy of GET https://bambooed.ai/v1/models, 19 December 2026.
+  const catalog = { object: "list", data: [
+    { id: "panda-1", owned_by: "bambooed", thinking: { supported: true, default: "off", efforts: ["off", "low", "medium", "high", "xhigh"] } },
+    { id: "panda-1-nano", owned_by: "bambooed", thinking: { supported: false } },
+    { id: "pandesign-1", owned_by: "bambooed", thinking: { supported: true, default: "high", efforts: ["off", "low", "medium", "high", "xhigh"] } },
+  ] };
+  const levels = { off: "off", minimal: null, low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: null };
+
+  test("reads thinking levels and supplies the documented token limits", async (t) => {
+    const template = TEMPLATES.bambooed;
+    assert.equal(template.keyless, false);
+    const fetch = t.mock.method(globalThis, "fetch", async (_url: string, _options: RequestInit) =>
+      new Response(JSON.stringify(catalog)));
+    const models = await fetchModels(template.baseUrl, "fixture-key");
+    assert.equal(fetch.mock.calls[0].arguments[0], "https://bambooed.ai/v1/models");
+    const built = buildProviderModels(models, [], template.baseUrl);
+    assert.deepEqual(
+      built.map((m) => [m.id, m.reasoning, m.thinkingLevelMap, m.contextWindow, m.maxTokens]),
+      [
+        ["panda-1", true, levels, 32_768, 4_096],
+        ["panda-1-nano", false, undefined, 8_192, 2_048],
+        ["pandesign-1", true, levels, 32_768, 12_288],
+      ],
+    );
+    // The limits belong to Bambooed, not to the model name; hand edits win.
+    assert.equal(buildProviderModels(models, [], "https://other.example/v1")[0].contextWindow, 128_000);
+    assert.equal(
+      buildProviderModels([{ id: "panda-1", contextWindow: 1_000 }], [], template.baseUrl)[0].contextWindow, 1_000);
+  });
+
+  test("a Cloudflare browser check is not reported as a bad key", async (t) => {
+    t.mock.method(globalThis, "fetch", async () => new Response("<title>Just a moment...</title>", {
+      status: 403, headers: { "cf-mitigated": "challenge" },
+    }));
+    await assert.rejects(fetchModels(TEMPLATES.bambooed.baseUrl, "fixture-key"), (err: Error & { status?: number }) =>
+      err.status === 403 && /key was not tested/.test(err.message) && !err.message.includes("<title>"));
+  });
+});
+
 describe("Cheaper Inference", () => {
   test("discovers streaming tool models and excludes Responses-only entries", async (t) => {
     const template = TEMPLATES["cheaper-inference"];
@@ -218,6 +258,19 @@ describe("scripts/add-provider.sh", () => {
     delete templates.custom;
     assert.ok(templates["cheaper-inference"] && templates.scaleway);
     for (const key of Object.keys(templates)) assert.deepEqual(templates[key], { ...TEMPLATES[key] }, key);
+  }));
+
+  test("models reads Bambooed thinking levels", () => withDir((dir) => {
+    const body = path.join(dir, "body.json");
+    fs.writeFileSync(body, JSON.stringify({ data: [
+      { id: "panda-1", thinking: { supported: true, efforts: ["off", "low", "medium", "high", "xhigh"] } },
+      { id: "panda-1-nano", thinking: { supported: false } },
+    ] }));
+    assert.deepEqual(JSON.parse(run(dir, "models", body, "", "", "")), [
+      { id: "panda-1", reasoning: true,
+        thinkingLevelMap: { off: "off", minimal: null, low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: null } },
+      { id: "panda-1-nano", reasoning: false },
+    ]);
   }));
 
   test("models keeps Chat Completions models and reads their capabilities", () => withDir((dir) => {
