@@ -2361,12 +2361,12 @@ export default async function (pi: ExtensionAPI) {
         apiKey = entered.trim() || null;
       }
 
-      // Step 3b — TypeSafe decision-model login: a key check only, with no
+      // Step 3b: TypeSafe decision-model login: a key check only, with no
       // chat models and no model picker. The saved login registers the
       // typesafe_decide tool instead of chat models.
       if (tpl.protocol === TYPESAFE_PROTOCOL) {
         if (!apiKey) {
-          ctx.ui.notify("TypeSafe needs an API key — get one at console.typesafe.ai/keys.", "error");
+          ctx.ui.notify("TypeSafe needs an API key: get one at console.typesafe.ai/keys.", "error");
           return;
         }
         ctx.ui.notify(`Checking the key against ${baseUrl} …`, "info");
@@ -2386,7 +2386,7 @@ export default async function (pi: ExtensionAPI) {
         saveConfig(config);
         registerTypesafeTool(pi);
         ctx.ui.notify(
-          `${tpl.displayName} saved — ask Jev with the typesafe_decide tool. ` +
+          `${tpl.displayName} saved: ask Jev with the typesafe_decide tool. ` +
           `It never appears in /model: Jev is a decision model, not a chat model.`,
           "info"
         );

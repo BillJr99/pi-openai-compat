@@ -744,8 +744,8 @@ if [ "$PROTOCOL" = "typesafe" ]; then
     exit 1
   fi
   if [ "$CHECK_CODE" != "200" ]; then
+    # No body excerpt: a misbehaving endpoint may echo the request, key included.
     echo "  Key check failed (HTTP $CHECK_CODE). Not saved."
-    [ -s "$CHECK_BODY" ] && head -c 300 "$CHECK_BODY" && echo
     exit 1
   fi
   if ! CHECK_COUNT="$(node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const m=JSON.parse(s).models;if(!Array.isArray(m))throw new Error("no models list");process.stdout.write(String(m.filter(m=>m&&typeof m.name==="string").length));}catch(e){process.exitCode=1;}})' < "$CHECK_BODY")"; then

@@ -1949,7 +1949,8 @@ case "$url" in
   */models)
     case "$want" in
       *"${MARKER}"*) printf '{"models":[{"name":"jev-latest"}]}' > "$out"; printf 200 ;;
-      *) printf 'rejected' > "$out"; printf 401 ;;
+      # An echoing server: the 401 body repeats the presented credential.
+      *) printf "rejected for $want" > "$out"; printf 401 ;;
     esac ;;
   *) printf 'unexpected' > "$out"; printf 404 ;;
 esac
@@ -1973,6 +1974,7 @@ esac
       const out = runWizard(shell, ["", "typesafe", "", "", MARKER, shell.config, ""]);
       assert.match(out, /typesafe_decide/);
       assert.match(out, /no chat models were registered/);
+      assert.ok(!out.includes("DUMMY-SHELL-KEY"), "the key must not appear in wizard output");
       assert.ok(!out.includes("Model IDs:"), "must skip the chat model picker");
       assert.ok(!out.includes("model(s)."), "must skip the chat catalog count");
       const saved = JSON.parse(fs.readFileSync(shell.config, "utf8"));
@@ -1985,12 +1987,13 @@ esac
     }
   });
 
-  test("a rejected shell key is not saved", () => {
+  test("a rejected shell key is not saved and never echoed", () => {
     const shell = isolatedShell();
+    const BAD = "ECHO-ME-KEY";
     try {
       const err = (() => {
         try {
-          runWizard(shell, ["", "typesafe", "", "", "BAD-KEY", shell.config, ""]);
+          runWizard(shell, ["", "typesafe", "", "", BAD, shell.config, ""]);
         } catch (e) {
           return e as any;
         }
@@ -1998,6 +2001,7 @@ esac
       })();
       const combined = String(err.stdout ?? "") + String(err.stderr ?? "") + String(err.message ?? "");
       assert.match(combined, /rejected/);
+      assert.ok(!combined.includes(BAD), "the echoing 401 body must not surface the key");
       assert.ok(!fs.existsSync(shell.config), "rejected key must not create a config");
     } finally {
       fs.rmSync(shell.dir, { recursive: true, force: true });
