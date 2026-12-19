@@ -272,6 +272,15 @@ const BUILTIN = {
     keyless: false,
     keyHint: "Scaleway console → IAM → API keys (secret key; docs at scaleway.com/en/docs/generative-apis)",
   },
+  typesafe: {
+    displayName: "TypeSafe",
+    baseUrl: "https://api.typesafe.ai/v1",
+    keyless: false,
+    // Decision model, not a chat provider: the login registers the
+    // typesafe_decide tool, and no chat models are ever registered.
+    protocol: "typesafe",
+    keyHint: "console.typesafe.ai/keys",
+  },
 };
 
 // README "Auth" column text for the built-in providers, used only by patchreadme.
@@ -308,6 +317,7 @@ const BUILTIN_AUTH = {
   pollinations: "Secret `sk_...` key from enter.pollinations.ai/keys (gen.pollinations.ai/docs); text models only",
   requesty: "API key from app.requesty.ai (docs.requesty.ai)",
   scaleway: "Secret key of a Scaleway API key (console, IAM, API keys)",
+  typesafe: "API key from console.typesafe.ai/keys (decision model: registers the typesafe_decide tool, never appears in /model)",
 };
 
 /**
@@ -502,7 +512,7 @@ if (cmd === "menu") {
   lines.push('    keyless: ' + (tpl.keyless ? "true" : "false") + ",");
   if (tpl.keyHint) lines.push('    keyHint: ' + JSON.stringify(tpl.keyHint) + ",");
   if (tpl.promptUrl) lines.push("    promptUrl: true,");
-  for (const f of ["modelFilter", "fallbackModels", "modelsUrl", "modelsIdField", "modelsKeepTask"]) {
+  for (const f of ["modelFilter", "fallbackModels", "modelsUrl", "modelsIdField", "modelsKeepTask", "protocol"]) {
     if (tpl[f]) lines.push("    " + f + ": " + JSON.stringify(tpl[f]) + ",");
   }
   lines.push("  },");

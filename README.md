@@ -101,6 +101,7 @@ If pi is already running when you install, type `/reload` first.
 | **Docker Model Runner (local)** | `http://localhost:12434/engines/v1` (editable) | Optional bearer token; leave blank for a default local install |
 | **Magnitude (local)** | `http://localhost:10100/inference/v1` (editable) | Optional bearer token on the same machine; required from other devices (Magnitude → Settings → Network access) |
 | **llmproxy** | `http://localhost:8080/v1` (editable) | Keyless by default; bearer token if your instance requires one |
+| **TypeSafe** | `https://api.typesafe.ai/v1` | API key from console.typesafe.ai/keys; decision model, tool only, never in `/model` |
 | **Custom** | Any URL you supply | Optional bearer token |
 
 ### JetBrains Junie (Ingrazzio)
@@ -168,6 +169,22 @@ You can turn on zero data retention in the account's Data Protection settings. N
 > so it is no longer in the list above. A login you saved earlier still loads
 > and does not affect your other providers, but its models no longer answer.
 > Run `/compat-logout` to remove it.
+
+### TypeSafe (Jev decision model)
+
+Choose **TypeSafe** in `/compat-login` and paste an API key from
+[console.typesafe.ai/keys](https://console.typesafe.ai/keys). The login checks
+the key against the provider and saves it. No models are registered: Jev is a
+decision model, not a chat model, so it never appears in `/model` and
+`/compat-refresh` skips it.
+
+Instead the login registers the `typesafe_decide` tool. Give it a `state`
+(string or object) and `questions` (an object mapping a name you choose to a
+TypeSafe question in its own shape: `choice`, `score`, or `noul`, each with
+`instructions` and, for choice and score, `criteria`). The tool POSTs to
+`/systemone` and returns the answers JSON. `model` defaults to `jev-latest`.
+[Primitives](https://docs.typesafe.ai/primitives) ·
+[Quick start](https://docs.typesafe.ai/introduction/quickstart.md)
 
 ---
 
