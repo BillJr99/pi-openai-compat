@@ -272,6 +272,15 @@ const BUILTIN = {
     keyless: false,
     keyHint: "Scaleway console → IAM → API keys (secret key; docs at scaleway.com/en/docs/generative-apis)",
   },
+  typesafe: {
+    displayName: "TypeSafe",
+    baseUrl: "https://api.typesafe.ai/v1",
+    keyless: false,
+    // Decision model, not a chat provider: the login registers the
+    // typesafe_decide tool, and no chat models are ever registered.
+    protocol: "typesafe",
+    keyHint: "console.typesafe.ai/keys",
+  },
 };
 
 // README "Auth" column text for the built-in providers, used only by patchreadme.
@@ -308,6 +317,7 @@ const BUILTIN_AUTH = {
   pollinations: "Secret `sk_...` key from enter.pollinations.ai/keys (gen.pollinations.ai/docs); text models only",
   requesty: "API key from app.requesty.ai (docs.requesty.ai)",
   scaleway: "Secret key of a Scaleway API key (console, IAM, API keys)",
+  typesafe: "API key from console.typesafe.ai/keys (decision model: registers the typesafe_decide tool, never appears in /model)",
 };
 
 /**
@@ -502,7 +512,7 @@ if (cmd === "menu") {
   lines.push('    keyless: ' + (tpl.keyless ? "true" : "false") + ",");
   if (tpl.keyHint) lines.push('    keyHint: ' + JSON.stringify(tpl.keyHint) + ",");
   if (tpl.promptUrl) lines.push("    promptUrl: true,");
-  for (const f of ["modelFilter", "fallbackModels", "modelsUrl", "modelsIdField", "modelsKeepTask"]) {
+  for (const f of ["modelFilter", "fallbackModels", "modelsUrl", "modelsIdField", "modelsKeepTask", "protocol"]) {
     if (tpl[f]) lines.push("    " + f + ": " + JSON.stringify(tpl[f]) + ",");
   }
   lines.push("  },");
@@ -644,6 +654,7 @@ MODELS_ID_FIELD="$(tpl_field "$TPL_KEY" modelsIdField)"
 MODELS_KEEP_TASK="$(tpl_field "$TPL_KEY" modelsKeepTask)"
 MODEL_FILTER="$(tpl_field "$TPL_KEY" modelFilter)"
 FALLBACK_MODELS="$(tpl_field "$TPL_KEY" fallbackModels)"
+PROTOCOL="$(tpl_field "$TPL_KEY" protocol)"
 
 echo
 echo "Selected: $DISPLAY_NAME"
@@ -716,6 +727,35 @@ if [ "${PROBE%% *}" != "yes" ]; then
   case "${yn:-Y}" in [Nn]*) echo "Aborted."; exit 1 ;; esac
 fi
 
+# ── TypeSafe decision model: key check only, no chat catalog ──────────────────
+# Jev answers typed questions; it has no chat endpoint, so there is no model
+# list to fetch and no picker. The saved login carries no cached models; the
+# extension registers the typesafe_decide tool for it instead.
+if [ "$PROTOCOL" = "typesafe" ]; then
+  echo
+  echo "Checking the key against $BASE_URL/models (from this machine) …"
+  CHECK_BODY="$TMPDIR_RUN/typesafe-models.json"
+  CHECK_CODE="$(curl -sS -o "$CHECK_BODY" -w '%{http_code}' --max-time 45 \
+    -H 'Accept: application/json' \
+    -H "Authorization: Bearer $API_KEY" \
+    "$BASE_URL/models" || echo 000)"
+  if [ "$CHECK_CODE" = "401" ] || [ "$CHECK_CODE" = "403" ]; then
+    echo "  The key was rejected (HTTP $CHECK_CODE). Not saved."
+    exit 1
+  fi
+  if [ "$CHECK_CODE" != "200" ]; then
+    # No body excerpt: a misbehaving endpoint may echo the request, key included.
+    echo "  Key check failed (HTTP $CHECK_CODE). Not saved."
+    exit 1
+  fi
+  if ! CHECK_COUNT="$(node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const m=JSON.parse(s).models;if(!Array.isArray(m))throw new Error("no models list");process.stdout.write(String(m.filter(m=>m&&typeof m.name==="string").length));}catch(e){process.exitCode=1;}})' < "$CHECK_BODY")"; then
+    echo "  The key check did not return a models list. Not saved."
+    exit 1
+  fi
+  echo "  Key is valid ($CHECK_COUNT model(s) listed)."
+  MODELS_JSON="[]"
+  MODEL_COUNT="0"
+else
 # ── Fetch the model catalog ──────────────────────────────────────────────────
 FETCH_URL="${MODELS_URL:-$BASE_URL/models}"
 echo
@@ -778,13 +818,17 @@ process.stdout.write(JSON.stringify(ids.map(id=>({id}))));')"
   fi
   MODEL_COUNT="$(printf '%s' "$MODELS_JSON" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(String(JSON.parse(s).length)))')"
 fi
-echo "  $MODEL_COUNT model(s)."
+if [ "$PROTOCOL" != "typesafe" ]; then
+  echo "  $MODEL_COUNT model(s)."
+fi
+fi
 
 # ── Merge into the config ────────────────────────────────────────────────────
 PROVIDER_JSON="$(
   DISPLAY_NAME="$DISPLAY_NAME" BASE_URL="$BASE_URL" API_KEY="$API_KEY" \
   MODELS_JSON="$MODELS_JSON" MODELS_URL="$MODELS_URL" \
   MODELS_ID_FIELD="$MODELS_ID_FIELD" MODELS_KEEP_TASK="$MODELS_KEEP_TASK" \
+  PROTOCOL="$PROTOCOL" \
   node -e '
 const e = process.env;
 const out = {
@@ -797,6 +841,9 @@ const out = {
 if (e.MODELS_URL) out.modelsUrl = e.MODELS_URL;
 if (e.MODELS_ID_FIELD) out.modelsIdField = e.MODELS_ID_FIELD;
 if (e.MODELS_KEEP_TASK) out.modelsKeepTask = e.MODELS_KEEP_TASK;
+// A decision-model login: never a chat provider, so the extension registers
+// the typesafe_decide tool for it instead of chat models.
+if (e.PROTOCOL) out.protocol = e.PROTOCOL;
 process.stdout.write(JSON.stringify(out));'
 )"
 
@@ -841,12 +888,13 @@ if [ "$IN_FILE" != "1" ] && [ "$TPL_KEY" != "custom" ]; then
   read -r -p "Add it to index.ts and the README table too? [y/N]: " yn
   case "${yn:-N}" in
     [Yy]*)
-      TPLJSON="$(DISPLAY_NAME="$DISPLAY_NAME" BASE_URL="$BASE_URL" KEYLESS="$KEYLESS" KEY_HINT="$KEY_HINT" PROMPT_URL="$PROMPT_URL" node -e '
+      TPLJSON="$(DISPLAY_NAME="$DISPLAY_NAME" BASE_URL="$BASE_URL" KEYLESS="$KEYLESS" KEY_HINT="$KEY_HINT" PROMPT_URL="$PROMPT_URL" PROTOCOL="$PROTOCOL" node -e '
 const e=process.env;
 process.stdout.write(JSON.stringify({
   displayName: e.DISPLAY_NAME, baseUrl: e.BASE_URL,
   keyless: e.KEYLESS === "true", keyHint: e.KEY_HINT || undefined,
-  promptUrl: e.PROMPT_URL === "true" || undefined }));')"
+  promptUrl: e.PROMPT_URL === "true" || undefined,
+  protocol: e.PROTOCOL || undefined }));')"
       echo "  index.ts:  $(node_helper patch-index "$INDEX_TS" "$TPL_KEY" "$TPLJSON")"
       echo "  README.md: $(node_helper patch-readme "$README_MD" "$TPL_KEY" "$DISPLAY_NAME" "$BASE_URL")"
       ;;
@@ -855,4 +903,10 @@ process.stdout.write(JSON.stringify({
 fi
 
 echo
-echo "Done. In pi on $TARGET, run /reload (then /model to pick a $DISPLAY_NAME model)."
+if [ "$PROTOCOL" = "typesafe" ]; then
+  echo "Done. $DISPLAY_NAME is a decision model, so no chat models were registered."
+  echo "Restart pi (or run /compat-login) on $TARGET: the extension registers"
+  echo "the typesafe_decide tool, and nothing appears in /model."
+else
+  echo "Done. In pi on $TARGET, run /reload (then /model to pick a $DISPLAY_NAME model)."
+fi

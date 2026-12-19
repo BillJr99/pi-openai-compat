@@ -50,7 +50,18 @@ import {
   forwardsAnthropicMarkers,
   restrictPermissions,
   tryRegisterProvider,
+  TYPESAFE_DEFAULT_MODEL,
+  TYPESAFE_PROTOCOL,
+  __resetTypesafeToolForTests,
+  __setTestConfigFile,
+  callTypesafeSystemOne,
+  checkTypesafeKey,
+  executeTypesafeDecide,
+  isTypesafeProvider,
+  redactTypesafeKey,
+  registerTypesafeTool,
 } from "../index.ts";
+import extensionFactory from "../index.ts";
 
 /**
  * pi's ModelRegistry.validateProviderConfig, reproduced from
@@ -1491,5 +1502,509 @@ describe("OpenRouter-style catalog metadata (Magnitude)", () => {
     assert.equal(models.find((m) => m.id === "huge")?.maxTokens, MAX_OUTPUT_TOKENS);
     assert.equal(models.find((m) => m.id === "huge")?.contextWindow, undefined);
     assert.deepEqual(models.find((m) => m.id === "explicit-input")?.input, ["text"]);
+  });
+});
+
+describe("TypeSafe decision model (Jev)", () => {
+  const KEY = "sk-test-typesafe-key";
+
+  test("template is a keyed tool login, never a chat provider", () => {
+    const template = TEMPLATES.typesafe;
+    assert.equal(template.displayName, "TypeSafe");
+    assert.equal(template.baseUrl, "https://api.typesafe.ai/v1");
+    assert.equal(template.keyless, false);
+    assert.equal(template.keyHint, "console.typesafe.ai/keys");
+    assert.equal(template.protocol, TYPESAFE_PROTOCOL);
+    assert.equal(TYPESAFE_PROTOCOL, "typesafe");
+    assert.equal(TYPESAFE_DEFAULT_MODEL, "jev-latest");
+  });
+
+  test("registerProvider never registers a decision-model provider", () => {
+    const calls: Array<{ key: string; config: any }> = [];
+    const pi = {
+      registerProvider(key: string, config: any) { calls.push({ key, config }); },
+    } as any;
+    registerProvider(pi, "typesafe", {
+      displayName: "TypeSafe",
+      baseUrl: "https://api.typesafe.ai/v1",
+      apiKey: KEY,
+      cachedModels: [],
+      protocol: TYPESAFE_PROTOCOL,
+    });
+    assert.deepEqual(calls, []);
+    assert.ok(tryRegisterProvider(pi, "typesafe", {
+      displayName: "TypeSafe",
+      baseUrl: "https://api.typesafe.ai/v1",
+      apiKey: KEY,
+      cachedModels: [],
+      protocol: TYPESAFE_PROTOCOL,
+    }));
+    assert.deepEqual(calls, []);
+  });
+
+  test("registerTypesafeTool registers typesafe_decide once", () => {
+    const tools: Array<{ name: string }> = [];
+    const pi = { registerTool(tool: any) { tools.push(tool); } } as any;
+    registerTypesafeTool(pi);
+    registerTypesafeTool(pi);
+    assert.equal(tools.length, 1);
+    assert.equal(tools[0].name, "typesafe_decide");
+  });
+
+  test("the tool POSTs state and questions with a Bearer key", async (t) => {
+    let seenUrl = "";
+    let seenOptions: any = {};
+    const original = globalThis.fetch;
+    globalThis.fetch = (async (url: any, options: any) => {
+      seenUrl = String(url);
+      seenOptions = options;
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          model: "jev-latest",
+          answers: { refund: { type: "noul", noul: 0.98 } },
+          usage: { input_tokens: 12, output_tokens: 2 },
+        }),
+      };
+    }) as any;
+    t.after(() => { globalThis.fetch = original; });
+
+    const data = await callTypesafeSystemOne(
+      "https://api.typesafe.ai/v1",
+      KEY,
+      {
+        model: "jev-latest",
+        state: "I was charged twice.",
+        questions: { refund: { type: "noul", instructions: "Is this about billing?" } },
+      },
+      undefined,
+    );
+    assert.equal(seenUrl, "https://api.typesafe.ai/v1/systemone");
+    assert.equal(seenOptions.method, "POST");
+    assert.equal(seenOptions.headers.Authorization, `Bearer ${KEY}`);
+    assert.equal(seenOptions.headers["Content-Type"], "application/json");
+    const sent = JSON.parse(seenOptions.body);
+    assert.equal(sent.model, "jev-latest");
+    assert.equal(sent.state, "I was charged twice.");
+    assert.deepEqual(sent.questions, { refund: { type: "noul", instructions: "Is this about billing?" } });
+    assert.equal((data.answers as any).refund.noul, 0.98);
+  });
+
+  test("honors the abort signal", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const fetchImpl = (async (_url: any, options: any) => {
+      if (options.signal?.aborted) {
+        throw new DOMException("This operation was aborted", "AbortError");
+      }
+      throw new Error("should have aborted");
+    }) as any;
+    await assert.rejects(
+      () => callTypesafeSystemOne("https://api.typesafe.ai/v1", KEY,
+        { model: "jev-latest", state: "x", questions: {} }, controller.signal, fetchImpl),
+      /aborted/,
+    );
+  });
+
+  test("error paths carry the status but never the key", async (t) => {
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () => ({
+      ok: false,
+      status: 401,
+      text: async () => "unauthenticated",
+    })) as any;
+    t.after(() => { globalThis.fetch = original; });
+
+    const err = await callTypesafeSystemOne("https://api.typesafe.ai/v1", KEY,
+      { model: "jev-latest", state: "x", questions: {} }, undefined).then(
+      () => { throw new Error("should have thrown"); },
+      (e) => e as Error,
+    );
+    assert.match(err.message, /HTTP 401/);
+    assert.ok(!err.message.includes(KEY));
+  });
+
+  test("network failures never leak the key either", async () => {
+    const fetchImpl = (async () => { throw new Error("socket hang up"); }) as any;
+    const err = await callTypesafeSystemOne("https://api.typesafe.ai/v1", KEY,
+      { model: "jev-latest", state: "x", questions: {} }, undefined, fetchImpl).then(
+      () => { throw new Error("should have thrown"); },
+      (e) => e as Error,
+    );
+    assert.match(err.message, /socket hang up/);
+    assert.ok(!err.message.includes(KEY));
+  });
+
+  test("login key check requires the models list", async (t) => {
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ models: [{ name: "jev-latest" }] }),
+    })) as any;
+    t.after(() => { globalThis.fetch = original; });
+
+    assert.deepEqual(await checkTypesafeKey("https://api.typesafe.ai/v1", KEY), ["jev-latest"]);
+  });
+
+  test("login key check rejects a bad key without saving", async (t) => {
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () => ({ ok: false, status: 401, text: async () => "no" })) as any;
+    t.after(() => { globalThis.fetch = original; });
+
+    await assert.rejects(() => checkTypesafeKey("https://api.typesafe.ai/v1", "bad"), /rejected/);
+  });
+
+  test("tool execute answers from the saved login", async () => {
+    const fetchImpl = (async () => ({
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({
+        model: "jev-latest",
+        answers: { go: { type: "choice", choice: "a", confidence: 0.9, probabilities: { a: 0.9 } } },
+        usage: {},
+      }),
+    })) as any;
+    const deps = {
+      loadConfig: () => ({
+        previousModel: null,
+        providers: {
+          typesafe: {
+            displayName: "TypeSafe",
+            baseUrl: "https://api.typesafe.ai/v1",
+            apiKey: KEY,
+            cachedModels: [],
+            protocol: TYPESAFE_PROTOCOL,
+          },
+        },
+      }),
+      fetchImpl,
+    };
+    const result = await executeTypesafeDecide(
+      { state: "ship it?", questions: { go: { type: "noul", instructions: "Ready?" } } },
+      undefined,
+      deps as any,
+    );
+    assert.equal(JSON.parse(result.content[0].text).go.choice, "a");
+  });
+
+  test("tool execute fails closed after logout removes the key", async () => {
+    const deps = {
+      loadConfig: () => ({ previousModel: null, providers: {} }),
+      fetchImpl: (async () => { throw new Error("must not fetch"); }) as any,
+    };
+    await assert.rejects(
+      () => executeTypesafeDecide({ state: "x", questions: {} }, undefined, deps as any),
+      /compat-login/,
+    );
+  });
+
+  test("the shell script carries the same template entry", () => {
+    const script = path.resolve("scripts", "add-provider.sh");
+    const helperSource = fs.readFileSync(script, "utf8").split("<<'NODE_EOF'\n")[1].split("\nNODE_EOF\n")[0];
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "add-provider-typesafe-"));
+    try {
+      const helper = path.join(dir, "helper.js");
+      fs.writeFileSync(helper, helperSource);
+      fs.writeFileSync(path.join(dir, "index.ts"), "// no TEMPLATES here, so the menu is the built-in table\n");
+      const { templates } = JSON.parse(execFileSync(process.execPath, [helper, "menu", path.join(dir, "index.ts")], { encoding: "utf8" }));
+      assert.deepEqual(templates.typesafe, { ...TEMPLATES.typesafe });
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("TypeSafe key safety and real login/logout commands", () => {
+  const MARKER = "DUMMY-MARKER-KEY-9f8e7d";
+
+  function makeFakePi(
+    registeredProviders: string[],
+    registeredTools: Array<{ name: string }>,
+    commands: Record<string, any>,
+    events: Record<string, any>,
+  ): any {
+    return {
+      registerProvider: (key: string) => { registeredProviders.push(key); },
+      unregisterProvider: () => { throw new Error("not registered"); },
+      registerTool: (tool: any) => { registeredTools.push(tool); },
+      registerCommand: (name: string, def: any) => { commands[name] = def; },
+      on: (event: string, handler: any) => { events[event] = handler; },
+    };
+  }
+
+  test("an echoed key never reaches a systemone error", async (t) => {
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () => ({
+      ok: false,
+      status: 401,
+      text: async () => `bad auth, saw [${MARKER}] in the header`,
+    })) as any;
+    t.after(() => { globalThis.fetch = original; });
+
+    const err = await callTypesafeSystemOne("https://api.typesafe.ai/v1", MARKER,
+      { model: "jev-latest", state: "x", questions: {} }, undefined).then(
+      () => { throw new Error("should have thrown"); },
+      (e) => e as Error,
+    );
+    assert.match(err.message, /HTTP 401/);
+    assert.match(err.message, /\[redacted\]/);
+    assert.ok(!err.message.includes(MARKER));
+  });
+
+  test("an echoed key never reaches a fetch failure", async () => {
+    const fetchImpl = (async () => {
+      throw new Error(`socket hung up while sending ${MARKER}`);
+    }) as any;
+    const err = await callTypesafeSystemOne("https://api.typesafe.ai/v1", MARKER,
+      { model: "jev-latest", state: "x", questions: {} }, undefined, fetchImpl).then(
+      () => { throw new Error("should have thrown"); },
+      (e) => e as Error,
+    );
+    assert.match(err.message, /socket hung up/);
+    assert.ok(!err.message.includes(MARKER));
+  });
+
+  test("an echoed key never reaches a key-check failure", async (t) => {
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () => ({
+      ok: false,
+      status: 500,
+      json: async () => { throw new Error("no json"); },
+      text: async () => `upstream echoed ${MARKER}`,
+    })) as any;
+    t.after(() => { globalThis.fetch = original; });
+
+    const err = await checkTypesafeKey("https://api.typesafe.ai/v1", MARKER).then(
+      () => { throw new Error("should have thrown"); },
+      (e) => e as Error,
+    );
+    assert.match(err.message, /HTTP 500/);
+    assert.ok(!err.message.includes(MARKER));
+  });
+
+  test("a throwing body read never leaks the key", async () => {
+    const fetchImpl = (async () => ({
+      ok: true,
+      status: 200,
+      text: async () => { throw new Error(`stream broke on ${MARKER}`); },
+    })) as any;
+    const err = await callTypesafeSystemOne("https://api.typesafe.ai/v1", MARKER,
+      { model: "jev-latest", state: "x", questions: {} }, undefined, fetchImpl).then(
+      () => { throw new Error("should have thrown"); },
+      (e) => e as Error,
+    );
+    assert.match(err.message, /could not read/);
+    assert.ok(!err.message.includes(MARKER));
+  });
+
+  test("redactTypesafeKey keeps status text and truncates", () => {
+    assert.equal(redactTypesafeKey("plain failure", MARKER), "plain failure");
+    assert.equal(redactTypesafeKey(`saw ${MARKER} twice ${MARKER}`, MARKER), "saw [redacted] twice [redacted]");
+  });
+
+  test("real /compat-login registers the tool, never a chat provider", async (t) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "typesafe-login-"));
+    const configFile = path.join(dir, "config.json");
+    __setTestConfigFile(configFile);
+    __resetTypesafeToolForTests();
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ models: [{ name: "jev-latest" }] }),
+    })) as any;
+    t.after(() => {
+      globalThis.fetch = original;
+      __setTestConfigFile(null);
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    const registeredProviders: string[] = [];
+    const registeredTools: Array<{ name: string }> = [];
+    const commands: Record<string, any> = {};
+    const events: Record<string, any> = {};
+    const fakePi = makeFakePi(registeredProviders, registeredTools, commands, events);
+    await extensionFactory(fakePi);
+
+    const notes: string[] = [];
+    const fakeCtx = {
+      ui: {
+        input: async () => MARKER,
+        select: async () => "TypeSafe",
+        notify: (msg: string) => { notes.push(String(msg)); },
+        confirm: async () => true,
+      },
+    } as any;
+    await commands["compat-login"].handler({}, fakeCtx);
+
+    assert.deepEqual(registeredProviders, []);
+    assert.deepEqual(registeredTools.map((tool) => tool.name), ["typesafe_decide"]);
+    const saved = JSON.parse(fs.readFileSync(configFile, "utf8"));
+    assert.equal(saved.providers.typesafe.apiKey, MARKER);
+    assert.equal(saved.providers.typesafe.protocol, "typesafe");
+    assert.deepEqual(saved.providers.typesafe.cachedModels, []);
+    assert.ok(notes.some((n) => n.includes("typesafe_decide")));
+
+    // A new session re-arms the tool from the saved key, still with no chat
+    // registration and no network discovery.
+    await events["session_start"]({}, { ui: { notify: () => {} } } as any);
+    assert.deepEqual(registeredProviders, []);
+    assert.deepEqual(registeredTools.map((tool) => tool.name), ["typesafe_decide"]);
+  });
+
+  test("real /compat-logout removes the login and disarms the tool", async (t) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "typesafe-logout-"));
+    const configFile = path.join(dir, "config.json");
+    __setTestConfigFile(configFile);
+    __resetTypesafeToolForTests();
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ models: [{ name: "jev-latest" }] }),
+    })) as any;
+    t.after(() => {
+      globalThis.fetch = original;
+      __setTestConfigFile(null);
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    const tools: any[] = [];
+    const commands: Record<string, any> = {};
+    const fakePi = makeFakePi([], tools, commands, {});
+    (fakePi as any).registerProvider = () => { throw new Error("must never register typesafe"); };
+    await extensionFactory(fakePi);
+    const loginCtx = {
+      ui: {
+        input: async () => MARKER,
+        select: async () => "TypeSafe",
+        notify: () => {},
+        confirm: async () => true,
+      },
+    } as any;
+    await commands["compat-login"].handler({}, loginCtx);
+    assert.equal(tools.length, 1);
+
+    const logoutCtx = {
+      ui: {
+        input: async () => { throw new Error("no input expected"); },
+        select: async () => { throw new Error("single provider confirms directly"); },
+        notify: () => {},
+        confirm: async () => true,
+      },
+    } as any;
+    await commands["compat-logout"].handler({}, logoutCtx);
+    const saved = JSON.parse(fs.readFileSync(configFile, "utf8"));
+    assert.deepEqual(saved.providers, {});
+
+    const fetchImpl = (async () => { throw new Error("must not fetch"); }) as any;
+    await assert.rejects(
+      () => executeTypesafeDecide({ state: "x", questions: {} }, undefined,
+        { loadConfig: (() => saved), fetchImpl } as any),
+      /compat-login/,
+    );
+  });
+
+  test("an empty config registers no tool", async (t) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "typesafe-empty-"));
+    const configFile = path.join(dir, "config.json");
+    fs.writeFileSync(configFile, JSON.stringify({ previousModel: null, providers: {} }));
+    __setTestConfigFile(configFile);
+    __resetTypesafeToolForTests();
+    t.after(() => {
+      __setTestConfigFile(null);
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    const tools: any[] = [];
+    const fakePi = makeFakePi([], tools, {}, {});
+    await extensionFactory(fakePi);
+    assert.deepEqual(tools, []);
+  });
+});
+
+describe("shell wizard TypeSafe flow", () => {
+  const MARKER = "DUMMY-SHELL-KEY";
+
+  function isolatedShell() {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "typesafe-shell-"));
+    const home = path.join(dir, "home");
+    const bin = path.join(dir, "bin");
+    fs.mkdirSync(home, { recursive: true });
+    fs.mkdirSync(bin, { recursive: true });
+    fs.writeFileSync(path.join(bin, "curl"), `#!/bin/bash
+out=""; want=""; url=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o) out="$2"; shift 2 ;;
+    -H) case "$2" in Authorization:*) want="$2";; esac; shift 2 ;;
+    -w|--max-time) shift 2 ;;
+    -sS) shift ;;
+    *) url="$1"; shift ;;
+  esac
+done
+case "$url" in
+  */models)
+    case "$want" in
+      *"${MARKER}"*) printf '{"models":[{"name":"jev-latest"}]}' > "$out"; printf 200 ;;
+      # An echoing server: the 401 body repeats the presented credential.
+      *) printf "rejected for $want" > "$out"; printf 401 ;;
+    esac ;;
+  *) printf 'unexpected' > "$out"; printf 404 ;;
+esac
+`);
+    fs.chmodSync(path.join(bin, "curl"), 0o755);
+    return { dir, home, bin, config: path.join(home, "compat.json") };
+  }
+
+  function runWizard(shell: ReturnType<typeof isolatedShell>, answers: string[]) {
+    const script = path.resolve("scripts", "add-provider.sh");
+    return execFileSync("bash", [script], {
+      encoding: "utf8",
+      input: answers.join("\n") + "\n",
+      env: { ...process.env, HOME: shell.home, PATH: `${shell.bin}:${process.env.PATH}` },
+    });
+  }
+
+  test("a typesafe login saves protocol with no models and reports the tool", () => {
+    const shell = isolatedShell();
+    try {
+      const out = runWizard(shell, ["", "typesafe", "", "", MARKER, shell.config, ""]);
+      assert.match(out, /typesafe_decide/);
+      assert.match(out, /no chat models were registered/);
+      assert.ok(!out.includes("DUMMY-SHELL-KEY"), "the key must not appear in wizard output");
+      assert.ok(!out.includes("Model IDs:"), "must skip the chat model picker");
+      assert.ok(!out.includes("model(s)."), "must skip the chat catalog count");
+      const saved = JSON.parse(fs.readFileSync(shell.config, "utf8"));
+      assert.equal(saved.providers.typesafe.protocol, "typesafe");
+      assert.deepEqual(saved.providers.typesafe.cachedModels, []);
+      assert.equal(saved.providers.typesafe.apiKey, MARKER);
+      assert.equal(saved.providers.typesafe.baseUrl, "https://api.typesafe.ai/v1");
+    } finally {
+      fs.rmSync(shell.dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a rejected shell key is not saved and never echoed", () => {
+    const shell = isolatedShell();
+    const BAD = "ECHO-ME-KEY";
+    try {
+      const err = (() => {
+        try {
+          runWizard(shell, ["", "typesafe", "", "", BAD, shell.config, ""]);
+        } catch (e) {
+          return e as any;
+        }
+        throw new Error("should have exited nonzero");
+      })();
+      const combined = String(err.stdout ?? "") + String(err.stderr ?? "") + String(err.message ?? "");
+      assert.match(combined, /rejected/);
+      assert.ok(!combined.includes(BAD), "the echoing 401 body must not surface the key");
+      assert.ok(!fs.existsSync(shell.config), "rejected key must not create a config");
+    } finally {
+      fs.rmSync(shell.dir, { recursive: true, force: true });
+    }
   });
 });

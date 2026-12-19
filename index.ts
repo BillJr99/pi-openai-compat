@@ -17,6 +17,8 @@
  */
 
 import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
+import { Type } from "@mariozechner/pi-ai";
+import type { Static } from "@mariozechner/pi-ai";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
@@ -117,6 +119,13 @@ interface ProviderConfig {
   modelsUrl?: string;
   modelsIdField?: string;
   modelsKeepTask?: string;
+  /**
+   * Non-chat protocol (see the TEMPLATES entry). A provider saved with
+   * protocol "typesafe" is a TypeSafe decision-model login: it is never
+   * registered as a chat provider, and its login registers the
+   * typesafe_decide tool instead.
+   */
+  protocol?: string;
   // Set once we've warned the user that this provider's saved baseUrl no longer
   // matches its template and can't be auto-migrated, so the notice is shown
   // only once rather than on every session_start while the config stays stale.
@@ -353,6 +362,13 @@ export const TEMPLATES: Record<string, {
   fallbackModels?: string[];
   /** Where to obtain the API key; presence implies the key is required. */
   keyHint?: string;
+  /**
+   * Non-chat protocol for this template. Only "typesafe" exists: TypeSafe's
+   * Jev decision model, which has no chat endpoint. A saved provider with
+   * this protocol is never passed to pi.registerProvider; its login
+   * registers the typesafe_decide tool instead.
+   */
+  protocol?: string;
   /**
    * Optional model-discovery overrides for providers whose /models endpoint
    * lives at a non-standard path / shape. May contain the same placeholders
@@ -911,6 +927,16 @@ export const TEMPLATES: Record<string, {
     keyless: false,
     promptUrl: true,
   },
+  typesafe: {
+    displayName: "TypeSafe",
+    baseUrl: "https://api.typesafe.ai/v1",
+    keyless: false,
+    // Not a chat provider: the API serves no chat endpoint (chat/completions
+    // and responses are 404). A saved login registers the typesafe_decide
+    // tool instead of chat models; see the TypeSafe section in README.md.
+    protocol: "typesafe",
+    keyHint: "console.typesafe.ai/keys",
+  },
 };
 
 /** Filter provider choices by their visible name or internal template key. */
@@ -960,15 +986,31 @@ function ensureConfigDir(): void {
   restrictPermissions(CONFIG_DIR, CONFIG_DIR_MODE);
 }
 
+/**
+ * Make sure the directory holding `file` exists and is owner-only, mirroring
+ * ensureConfigDir for a redirected (test) file so production protection is
+ * preserved and no real path is touched.
+ */
+function ensureParentDir(file: string): void {
+  const dir = path.dirname(file);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true, mode: CONFIG_DIR_MODE });
+    return;
+  }
+  restrictPermissions(dir, CONFIG_DIR_MODE);
+}
+
 function loadConfig(): ExtensionConfig {
   const empty: ExtensionConfig = { previousModel: null, providers: {} };
   try {
-    ensureConfigDir();
-    if (!fs.existsSync(CONFIG_PATH)) return empty;
+    const file = testConfigFilePath ?? CONFIG_PATH;
+    if (testConfigFilePath) ensureParentDir(file);
+    else ensureConfigDir();
+    if (!fs.existsSync(file)) return empty;
     // Repair a config written before the extension enforced 0600.
-    restrictPermissions(CONFIG_PATH, CONFIG_FILE_MODE);
+    restrictPermissions(file, CONFIG_FILE_MODE);
 
-    const raw = JSON.parse(fs.readFileSync(CONFIG_PATH, "utf-8")) as Record<string, unknown>;
+    const raw = JSON.parse(fs.readFileSync(file, "utf-8")) as Record<string, unknown>;
     const config: ExtensionConfig = {
       previousModel: (raw.previousModel as any) ?? null,
       providers: (raw.providers as Record<string, ProviderConfig>) ?? {},
@@ -993,14 +1035,27 @@ function loadConfig(): ExtensionConfig {
   }
 }
 
+/** Test seam: when set, loadConfig/saveConfig use this file instead. */
+let testConfigFilePath: string | null = null;
+
+/**
+ * Point loadConfig/saveConfig at a throwaway file (tests only). Pass null to
+ * restore the real config path. Tests must restore when done.
+ */
+export function __setTestConfigFile(file: string | null): void {
+  testConfigFilePath = file;
+}
+
 function saveConfig(config: ExtensionConfig): void {
   try {
-    ensureConfigDir();
-    fs.writeFileSync(CONFIG_PATH, JSON.stringify(config, null, 2), {
+    const file = testConfigFilePath ?? CONFIG_PATH;
+    if (testConfigFilePath) ensureParentDir(file);
+    else ensureConfigDir();
+    fs.writeFileSync(file, JSON.stringify(config, null, 2), {
       encoding: "utf-8",
       mode: CONFIG_FILE_MODE,
     });
-    restrictPermissions(CONFIG_PATH, CONFIG_FILE_MODE);
+    restrictPermissions(file, CONFIG_FILE_MODE);
   } catch (e) {
     console.error("[openai-compat:saveConfig]", e);
   }
@@ -1758,6 +1813,17 @@ export function mergeModelMetadata(previous: CachedModel[], fetched: CachedModel
  */
 export const KEYLESS_PLACEHOLDER = "unused";
 
+/**
+ * Template / config protocol for TypeSafe's Jev decision model. Jev answers
+ * typed questions (choice, score, noul) over a state object; the TypeSafe
+ * API serves no chat endpoint, so a provider saved with this protocol is a
+ * tool login, never a pi chat provider.
+ */
+export const TYPESAFE_PROTOCOL = "typesafe";
+
+/** Default model for typesafe_decide calls that do not name one. */
+export const TYPESAFE_DEFAULT_MODEL = "jev-latest";
+
 export function compatKey(key: string): string {
   return `compat-${key}`;
 }
@@ -1769,6 +1835,9 @@ export function registerProvider(
   nativeModels: readonly NativeCatalogModel[] = [],
   globalCaching?: PromptCachingSetting,
 ): void {
+  // Decision-model providers are tool logins, never chat providers: every
+  // turn would fail against an API with no chat endpoint.
+  if (isTypesafeProvider(p)) return;
   const caching = resolvePromptCaching(globalCaching, p.promptCaching);
   pi.registerProvider(compatKey(key), {
     name: `compat/${key.replace(/_/g, "-")}`,
@@ -1810,6 +1879,211 @@ export function tryRegisterProvider(
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// TypeSafe decision model (protocol "typesafe")
+//
+// Jev is not a chat model: the TypeSafe API serves no chat endpoint, so a
+// provider saved with this protocol is never passed to pi.registerProvider.
+// Its login registers the typesafe_decide tool instead, and /compat-refresh
+// has nothing to re-fetch for it.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** True for a saved provider that is a TypeSafe decision-model login. */
+export function isTypesafeProvider(p: Pick<ProviderConfig, "protocol"> | undefined): boolean {
+  return p?.protocol === TYPESAFE_PROTOCOL;
+}
+
+/**
+ * Parameters for the typesafe_decide tool. `state` is the content Jev judges
+ * (text or an object); `questions` maps a caller-chosen name to a TypeSafe
+ * question in its own shape (choice, score, or noul with instructions and
+ * criteria; see https://docs.typesafe.ai/primitives). `model` defaults to
+ * jev-latest.
+ */
+export const TypesafeDecideParams = Type.Object({
+  state: Type.Union([Type.String(), Type.Record(Type.String(), Type.Any())]),
+  questions: Type.Record(Type.String(), Type.Any()),
+  model: Type.Optional(Type.String()),
+});
+
+export type TypesafeDecideParams = Static<typeof TypesafeDecideParams>;
+
+/** One answer in a TypeSafe systemone response, keyed by question name. */
+export interface TypesafeAnswers {
+  [question: string]: unknown;
+}
+
+/**
+ * Remove the API key from server-controlled text before it reaches an error.
+ * A misbehaving endpoint may echo the request back (headers, body, or URL),
+ * so every echoed fragment is scrubbed, then truncated.
+ */
+export function redactTypesafeKey(text: string, apiKey: string): string {
+  if (!text) return text;
+  const scrubbed = apiKey.length > 0 ? text.split(apiKey).join("[redacted]") : text;
+  return scrubbed.slice(0, MAX_ERROR_BODY);
+}
+
+/**
+ * POST a decision request to TypeSafe and return the parsed response.
+ * `fetchImpl` exists so tests can substitute a mock; production passes the
+ * global fetch. The API key travels only in the Authorization header and is
+ * never interpolated into an error: failures carry the HTTP status and a
+ * truncated body.
+ */
+export async function callTypesafeSystemOne(
+  baseUrl: string,
+  apiKey: string,
+  body: { model: string; state: unknown; questions: Record<string, unknown> },
+  signal: AbortSignal | undefined,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ model: string; answers: TypesafeAnswers; usage: unknown }> {
+  let res: Response;
+  try {
+    res = await fetchImpl(`${baseUrl.replace(/\/+$/, "")}/systemone`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(body),
+      signal,
+    });
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "AbortError") {
+      throw new Error("TypeSafe: request aborted.");
+    }
+    throw new Error(`TypeSafe: request failed: ${redactTypesafeKey((e as Error)?.message ?? `${e}`, apiKey)}`);
+  }
+  let text: string;
+  try {
+    text = await res.text();
+  } catch (e) {
+    throw new Error(`TypeSafe: could not read the response (HTTP ${res.status}): ${redactTypesafeKey((e as Error)?.message ?? `${e}`, apiKey)}`);
+  }
+  if (!res.ok) {
+    throw new Error(`TypeSafe: request failed (HTTP ${res.status}): ${redactTypesafeKey(text, apiKey)}`);
+  }
+  try {
+    return JSON.parse(text) as { model: string; answers: TypesafeAnswers; usage: unknown };
+  } catch {
+    throw new Error("TypeSafe: the response was not JSON.");
+  }
+}
+
+/** Dependencies of the tool execute path, injectable for tests. */
+export interface TypesafeDecideDeps {
+  loadConfig: () => ExtensionConfig;
+  fetchImpl: typeof fetch;
+}
+
+const defaultTypesafeDecideDeps = (): TypesafeDecideDeps => ({ loadConfig, fetchImpl: fetch });
+
+/**
+ * Run one typesafe_decide call: resolve the saved TypeSafe login (failing
+ * closed when no key is saved), POST the decision request, and return the
+ * answers JSON as the tool result. Throws on failure instead of encoding
+ * errors in the content, per pi's tool contract.
+ */
+export async function executeTypesafeDecide(
+  params: { state: string | Record<string, unknown>; questions: Record<string, unknown>; model?: string },
+  signal: AbortSignal | undefined,
+  deps: TypesafeDecideDeps = defaultTypesafeDecideDeps(),
+): Promise<{ content: Array<{ type: "text"; text: string }>; details: unknown }> {
+  if (!params || typeof params !== "object" || params.questions == null || typeof params.questions !== "object") {
+    throw new Error("TypeSafe: questions must be an object mapping a name to a question.");
+  }
+  const entry = Object.entries(deps.loadConfig().providers ?? {}).find(
+    ([, p]) => isTypesafeProvider(p) && p.apiKey,
+  );
+  if (!entry) {
+    throw new Error("TypeSafe: no API key saved. Run /compat-login and choose TypeSafe.");
+  }
+  const [, p] = entry;
+  const data = await callTypesafeSystemOne(
+    p.baseUrl,
+    p.apiKey as string,
+    { model: params.model || TYPESAFE_DEFAULT_MODEL, state: params.state, questions: params.questions },
+    signal,
+    deps.fetchImpl,
+  );
+  return {
+    content: [{ type: "text", text: JSON.stringify(data.answers ?? data) }],
+    details: data,
+  };
+}
+
+// The tool is registered at most once per process: pi has no unregisterTool,
+// so a logged-out provider leaves the registration behind and execute fails
+// closed (no key saved) until the next /compat-login.
+let typesafeToolRegistered = false;
+
+/** Forget a previous tool registration (tests only). */
+export function __resetTypesafeToolForTests(): void {
+  typesafeToolRegistered = false;
+}
+
+/** Register the typesafe_decide tool, once per process. */
+export function registerTypesafeTool(pi: ExtensionAPI): void {
+  if (typesafeToolRegistered) return;
+  typesafeToolRegistered = true;
+  pi.registerTool({
+    name: "typesafe_decide",
+    label: "TypeSafe decide",
+    description:
+      "Ask TypeSafe's Jev decision model a structured question. Jev is not a chat model: send state plus " +
+      "typed questions (choice, score, or noul with instructions and criteria) and get JSON answers. " +
+      "Needs a saved TypeSafe login (/compat-login); never appears in /model.",
+    parameters: TypesafeDecideParams,
+    execute: async (toolCallId, params, signal) =>
+      executeTypesafeDecide(params as TypesafeDecideParams, signal ?? undefined),
+  });
+}
+
+/**
+ * Key check for a TypeSafe login: GET the provider's own /models catalog and
+ * require a models array. No model picker follows: Jev is a decision model,
+ * and the saved login carries no chat models.
+ */
+export async function checkTypesafeKey(
+  baseUrl: string,
+  apiKey: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<string[]> {
+  let res: Response;
+  try {
+    res = await fetchImpl(`${baseUrl.replace(/\/+$/, "")}/models`, { headers: catalogHeaders(baseUrl, apiKey) });
+  } catch (e) {
+    throw new Error(`TypeSafe: could not reach ${baseUrl} (${redactTypesafeKey((e as Error)?.message ?? `${e}`, apiKey)}). Key not saved.`);
+  }
+  if (res.status === 401 || res.status === 403) {
+    throw new Error("TypeSafe: the key was rejected (HTTP " + res.status + "). Key not saved.");
+  }
+  if (!res.ok) {
+    let text: string;
+    try {
+      text = await res.text();
+    } catch (e) {
+      throw new Error(`TypeSafe: key check failed (HTTP ${res.status}): could not read the response. Key not saved.`);
+    }
+    throw new Error(`TypeSafe: key check failed (HTTP ${res.status}): ${redactTypesafeKey(text, apiKey)}. Key not saved.`);
+  }
+  let data: unknown;
+  try {
+    data = await res.json();
+  } catch {
+    throw new Error("TypeSafe: the key check did not return JSON. Key not saved.");
+  }
+  const models = (data as { models?: unknown }).models;
+  if (!Array.isArray(models)) {
+    throw new Error("TypeSafe: the key check did not return a models list. Key not saved.");
+  }
+  return models
+    .map((m) => (typeof m === "object" && m !== null ? (m as { name?: unknown }).name : undefined))
+    .filter((n): n is string => typeof n === "string" && n.length > 0);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Extension — async factory so registration completes before pi shows /model
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -1825,7 +2099,12 @@ export default async function (pi: ExtensionAPI) {
   // Register all saved providers immediately using cached model lists.
   // The factory is async, so pi waits for this to finish before startup
   // continues — providers are visible in /model from the very first render.
+  // TypeSafe logins register the decision tool instead (never chat models).
   for (const [key, p] of Object.entries(config.providers)) {
+    if (isTypesafeProvider(p)) {
+      if (p.apiKey) registerTypesafeTool(pi);
+      continue;
+    }
     if (p.cachedModels.length > 0) {
       tryRegisterProvider(pi, key, p, nativeCatalog, config.promptCaching);
     }
@@ -1846,6 +2125,12 @@ export default async function (pi: ExtensionAPI) {
     const failed: string[] = [];
 
     for (const [key, p] of Object.entries(config.providers)) {
+      if (isTypesafeProvider(p)) {
+        // A decision-model login: the tool, not chat models. Nothing to
+        // re-fetch, so a saved key silently re-arms the tool each session.
+        if (p.apiKey) registerTypesafeTool(pi);
+        continue;
+      }
       if (p.cachedModels.length > 0) {
         // Use cached list — fast, no network call.
         if (tryRegisterProvider(pi, key, p, nativeCatalog, config.promptCaching)) registered.push(p.displayName);
@@ -2076,6 +2361,38 @@ export default async function (pi: ExtensionAPI) {
         apiKey = entered.trim() || null;
       }
 
+      // Step 3b: TypeSafe decision-model login: a key check only, with no
+      // chat models and no model picker. The saved login registers the
+      // typesafe_decide tool instead of chat models.
+      if (tpl.protocol === TYPESAFE_PROTOCOL) {
+        if (!apiKey) {
+          ctx.ui.notify("TypeSafe needs an API key: get one at console.typesafe.ai/keys.", "error");
+          return;
+        }
+        ctx.ui.notify(`Checking the key against ${baseUrl} …`, "info");
+        try {
+          await checkTypesafeKey(baseUrl, apiKey);
+        } catch (err) {
+          ctx.ui.notify(`${err}`, "error");
+          return;
+        }
+        config.providers[key] = {
+          displayName: tpl.displayName,
+          baseUrl,
+          apiKey,
+          cachedModels: [],
+          protocol: TYPESAFE_PROTOCOL,
+        };
+        saveConfig(config);
+        registerTypesafeTool(pi);
+        ctx.ui.notify(
+          `${tpl.displayName} saved: ask Jev with the typesafe_decide tool. ` +
+          `It never appears in /model: Jev is a decision model, not a chat model.`,
+          "info"
+        );
+        return;
+      }
+
       // Step 4 — fetch fresh model list
       ctx.ui.notify(`Connecting to ${baseUrl} …`, "info");
       let models: CachedModel[];
@@ -2203,6 +2520,8 @@ export default async function (pi: ExtensionAPI) {
       const empty: string[] = [];
       for (const key of keys) {
         const p = config.providers[key];
+        // A decision-model login has no chat model list to re-fetch.
+        if (isTypesafeProvider(p)) continue;
         ctx.ui.notify(`Refreshing ${p.displayName} …`, "info");
         try {
           const models = await fetchModels(p.baseUrl, p.apiKey, {
