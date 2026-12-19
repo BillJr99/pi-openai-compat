@@ -1784,6 +1784,21 @@ describe("TypeSafe key safety and real login/logout commands", () => {
     assert.ok(!err.message.includes(MARKER));
   });
 
+  test("a throwing body read never leaks the key", async () => {
+    const fetchImpl = (async () => ({
+      ok: true,
+      status: 200,
+      text: async () => { throw new Error(`stream broke on ${MARKER}`); },
+    })) as any;
+    const err = await callTypesafeSystemOne("https://api.typesafe.ai/v1", MARKER,
+      { model: "jev-latest", state: "x", questions: {} }, undefined, fetchImpl).then(
+      () => { throw new Error("should have thrown"); },
+      (e) => e as Error,
+    );
+    assert.match(err.message, /could not read/);
+    assert.ok(!err.message.includes(MARKER));
+  });
+
   test("redactTypesafeKey keeps status text and truncates", () => {
     assert.equal(redactTypesafeKey("plain failure", MARKER), "plain failure");
     assert.equal(redactTypesafeKey(`saw ${MARKER} twice ${MARKER}`, MARKER), "saw [redacted] twice [redacted]");

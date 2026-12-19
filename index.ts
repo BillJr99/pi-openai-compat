@@ -986,11 +986,26 @@ function ensureConfigDir(): void {
   restrictPermissions(CONFIG_DIR, CONFIG_DIR_MODE);
 }
 
+/**
+ * Make sure the directory holding `file` exists and is owner-only, mirroring
+ * ensureConfigDir for a redirected (test) file so production protection is
+ * preserved and no real path is touched.
+ */
+function ensureParentDir(file: string): void {
+  const dir = path.dirname(file);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true, mode: CONFIG_DIR_MODE });
+    return;
+  }
+  restrictPermissions(dir, CONFIG_DIR_MODE);
+}
+
 function loadConfig(): ExtensionConfig {
   const empty: ExtensionConfig = { previousModel: null, providers: {} };
   try {
     const file = testConfigFilePath ?? CONFIG_PATH;
-    ensureConfigDir();
+    if (testConfigFilePath) ensureParentDir(file);
+    else ensureConfigDir();
     if (!fs.existsSync(file)) return empty;
     // Repair a config written before the extension enforced 0600.
     restrictPermissions(file, CONFIG_FILE_MODE);
@@ -1034,12 +1049,13 @@ export function __setTestConfigFile(file: string | null): void {
 function saveConfig(config: ExtensionConfig): void {
   try {
     const file = testConfigFilePath ?? CONFIG_PATH;
-    fs.mkdirSync(path.dirname(file), { recursive: true });
+    if (testConfigFilePath) ensureParentDir(file);
+    else ensureConfigDir();
     fs.writeFileSync(file, JSON.stringify(config, null, 2), {
       encoding: "utf-8",
       mode: CONFIG_FILE_MODE,
     });
-    restrictPermissions(CONFIG_PATH, CONFIG_FILE_MODE);
+    restrictPermissions(file, CONFIG_FILE_MODE);
   } catch (e) {
     console.error("[openai-compat:saveConfig]", e);
   }
@@ -1939,7 +1955,12 @@ export async function callTypesafeSystemOne(
     }
     throw new Error(`TypeSafe: request failed: ${redactTypesafeKey((e as Error)?.message ?? `${e}`, apiKey)}`);
   }
-  const text = await res.text();
+  let text: string;
+  try {
+    text = await res.text();
+  } catch (e) {
+    throw new Error(`TypeSafe: could not read the response (HTTP ${res.status}): ${redactTypesafeKey((e as Error)?.message ?? `${e}`, apiKey)}`);
+  }
   if (!res.ok) {
     throw new Error(`TypeSafe: request failed (HTTP ${res.status}): ${redactTypesafeKey(text, apiKey)}`);
   }
@@ -2039,7 +2060,12 @@ export async function checkTypesafeKey(
     throw new Error("TypeSafe: the key was rejected (HTTP " + res.status + "). Key not saved.");
   }
   if (!res.ok) {
-    const text = await res.text();
+    let text: string;
+    try {
+      text = await res.text();
+    } catch (e) {
+      throw new Error(`TypeSafe: key check failed (HTTP ${res.status}): could not read the response. Key not saved.`);
+    }
     throw new Error(`TypeSafe: key check failed (HTTP ${res.status}): ${redactTypesafeKey(text, apiKey)}. Key not saved.`);
   }
   let data: unknown;
