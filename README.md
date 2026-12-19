@@ -70,12 +70,13 @@ If pi is already running when you install, type `/reload` first.
 | **xKiro** | `https://api.xkiro.com/v1` | `sk-xt-...` key from the xKiro console at xkiro.com (docs.xkiro.com) |
 | **AIHubMix** | `https://aihubmix.com/v1` | API key from console.aihubmix.com (docs.aihubmix.com); use `/v1`, since `/api/v1` is a catalog-only API |
 | **Lunomi** | `https://api.lunomi.io/v1` | API key from lunomi.io/keys. The template selects the four standard chat IDs from the authenticated catalog. |
+| **Cheaper Inference** | `https://api.cheaperinference.com/v1` | [API key](https://www.cheaperinference.com/dashboard/keys) with Run inference access. Paid, and off until you add a key. Lists streaming text models with tool use and Chat Completions support. [Read this first](#cheaper-inference). |
 | **Atlara** | `https://api.atlara.ai/v1` | API key from cloud.atlara.ai (cloud.atlara.ai/docs). The template lists chat models from the authenticated `/v1/models?type=chat` catalog. |
 | **TeamoRouter** | `https://api.teamorouter.com/v1` | `sk-teamo-...` key from teamorouter.com (teamorouter.com/docs) |
 | **GMI Cloud** | `https://api.gmi-serving.com/v1` | API key from console.gmicloud.ai → Organization Settings → API Keys |
 | **Token Harbor** | `https://tokenharbor.ai/v1` | `thk_live_...` Universal Key from tokenharbor.ai/dashboard/api-keys |
 | **TokenRouter** | `https://api.tokenrouter.com/v1` | API key from the TokenRouter console at tokenrouter.com (model prices at tokenrouter.com/models) |
-| **Atria ASI** | `https://api.atria-asi.ai/v1` | `atr_...` key from api.atria-asi.ai/console/keys (Google sign-in) |
+| **Atria ASI** | `https://discovery-api.intern-ai.org.cn/v1` | Key from the console at discovery.intern-ai.org.cn/token-plan (the older `api.atria-asi.ai` address is shut down; if you saved it, run `/compat-login` again) |
 | **Kilo AI** | `https://api.kilo.ai/api/gateway` | API key from app.kilo.ai → Your Profile (personal account), at the bottom of the page; needs account credits |
 | **ModelScope** | `https://api-inference.modelscope.cn/v1` | `ms-...` SDK token from modelscope.cn/my/myaccesstoken |
 | **Aion Labs** | `https://api.aionlabs.ai/v1` | API key from aionlabs.ai/app/api-keys (aionlabs.ai/docs) |
@@ -85,6 +86,16 @@ If pi is already running when you install, type `/reload` first.
 | **Anthropic (Claude)** | `https://api.anthropic.com/v1` | `sk-ant-...` key from console.anthropic.com/settings/keys (paid); catalog fetched with `x-api-key` |
 | **Jetstream2 (IU / ACCESS)** | `https://llm.jetstream-cloud.org/api` | Open WebUI API key: sign in at llm.jetstream-cloud.org with ACCESS → Settings → Account → API keys |
 | **Open Math Model (Open Math OS)** | `https://os.openmathmodel.org/v1` | `nuc_ak_...` team API key from Open Math OS at os.openmathmodel.org (teams by application at openmathmodel.org) |
+| **Chutes AI** | `https://llm.chutes.ai/v1` | API key from chutes.ai (chutes.ai/docs); prepaid credits |
+| **DeepInfra** | `https://api.deepinfra.com/v1/openai` | API key from deepinfra.com/dash/api_keys (docs.deepinfra.com); the catalog also lists embedding and media models |
+| **Hyperbolic** | `https://api.hyperbolic.ai/inference/v1` | `sk_live_...` key from app.hyperbolic.ai/settings/api-keys; needs a balance of at least $5. The older `api.hyperbolic.xyz/v1` address is shut down |
+| **LLM7** | `https://api.llm7.io/v1` | API key from dash.llm7.io (docs.llm7.io); usage-based prices; the catalog also lists image and audio models |
+| **Nebius Token Factory** | `https://api.tokenfactory.nebius.com/v1` | API key from tokenfactory.nebius.com (docs.tokenfactory.nebius.com); formerly Nebius AI Studio |
+| **Novita AI** | `https://api.novita.ai/openai/v1` | API key from novita.ai (docs.novita.ai) |
+| **OVHcloud AI Endpoints** | `https://oai.endpoints.kepler.ai.cloud.ovh.net/v1` | Optional API key from the OVHcloud control panel (Public Cloud, AI Endpoints); leave blank for anonymous use (2 requests per minute per IP and model) |
+| **Pollinations** | `https://gen.pollinations.ai/v1` | Secret `sk_...` key from enter.pollinations.ai/keys (gen.pollinations.ai/docs); text models only |
+| **Requesty** | `https://router.requesty.ai/v1` | API key from app.requesty.ai (docs.requesty.ai) |
+| **Scaleway Generative APIs** | `https://api.scaleway.ai/v1` | Secret key of a Scaleway API key (console, IAM, API keys) |
 | **Ollama (local)** | `http://localhost:11434/v1` (editable) | Optional bearer token; leave blank for a default local install |
 | **Ollama Cloud** | `https://ollama.com/v1` | Ollama Cloud API key from ollama.com |
 | **Docker Model Runner (local)** | `http://localhost:12434/engines/v1` (editable) | Optional bearer token; leave blank for a default local install |
@@ -113,6 +124,12 @@ LongCat-2.5 supports text and image input, a 1,048,576-token context window,
 and up to 262,144 output tokens per request. This integration leaves the
 provider's thinking setting at its default. Check your account quota and
 pricing before use. [Model limits](https://longcat.chat/platform/docs/api/model-params) · [Image inputs](https://longcat.chat/platform/docs/image-video-understanding) · [Pricing](https://longcat.chat/platform/docs/pricing/longcat-2.5)
+
+### Cheaper Inference
+
+Cheaper Inference (operated by Keak AI, Inc.) is a paid reseller that does not name its main upstream provider, may keep the content of your requests unless zero data retention is on, and does not refund wallet balances except where the law requires it or it confirms a billing error ([terms](https://www.cheaperinference.com/legal/terms), [privacy policy](https://www.cheaperinference.com/legal/privacy), [subprocessors, a draft page](https://www.cheaperinference.com/legal/subprocessors); read 18 December 2026). The service is new: its web domain was registered on 6 July 2026.
+
+You can turn on zero data retention in the account's Data Protection settings. Nothing is sent to Cheaper Inference until you choose it in `/compat-login` and enter a key.
 
 > **Providers whose model catalog lives at a non-standard `/models` path (as of June 2026)**
 > Some providers don't return models at `<base_url>/models`. The extension

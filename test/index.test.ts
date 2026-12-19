@@ -15,6 +15,7 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -93,6 +94,133 @@ describe("Lunomi", () => {
       "qwen4-35b-a3b-uncensored-nothink",
     ]);
   });
+});
+
+describe("Cheaper Inference", () => {
+  test("discovers streaming tool models and excludes Responses-only entries", async (t) => {
+    const template = TEMPLATES["cheaper-inference"];
+    assert.equal(template.keyless, false);
+    assert.equal(template.baseUrl, "https://api.cheaperinference.com/v1");
+    const fetch = t.mock.method(globalThis, "fetch", async (_url: string, _options: RequestInit) =>
+      new Response(JSON.stringify({ data: [
+        { id: "other", supported_endpoints: ["/v1/responses"] },
+        { id: "gpt-5.4-mini", supported_endpoints: ["/v1/chat/completions", "/v1/responses"],
+          context_length: 128000, max_output_tokens: 8192, capabilities: { vision: true, reasoning: true } },
+      ] })));
+    const models = await fetchModels(template.baseUrl, "fixture-key", { url: template.modelsUrl });
+    const [url, options] = fetch.mock.calls[0].arguments;
+    assert.equal(url, "https://api.cheaperinference.com/v1/models?type=text&streaming=true&feature=tool-use");
+    assert.equal(new Headers(options?.headers).get("authorization"), "Bearer fixture-key");
+    assert.deepEqual(models.map((m) => m.id), ["gpt-5.4-mini"]);
+    assert.equal(models[0].contextWindow, 128000);
+    assert.equal(models[0].maxTokens, 8192);
+    assert.equal(models[0].reasoning, true);
+    assert.deepEqual(models[0].input, ["text", "image"]);
+  });
+});
+
+describe("catalog fields shared by several providers", () => {
+  const load = async (t: any, data: unknown[], idField?: string) => {
+    t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({ data })));
+    return fetchModels("https://example.test/v1", null, { idField });
+  };
+
+  test("a model that lists endpoints without Chat Completions is dropped; one that lists none is kept", async (t) => {
+    const models = await load(t, [
+      { id: "decisions", supported_endpoints: ["/v1/decisions"] },
+      { id: "both", supported_endpoints: ["/v1/messages", "/v1/chat/completions"] },
+      { id: "unlisted" },
+    ]);
+    assert.deepEqual(models.map((m) => m.id), ["both", "unlisted"]);
+  });
+
+  test("input comes from input_modalities before capabilities.vision, and is left unset without either", async (t) => {
+    const models = await load(t, [
+      { name: "a", input_modalities: ["text", "image"], capabilities: { vision: false } },
+      { name: "b", capabilities: { vision: false } },
+      { name: "c", capabilities: ["tool_calling"] },
+    ], "name");
+    assert.deepEqual(models.map((m) => m.input), [["text", "image"], ["text"], undefined]);
+  });
+});
+
+describe("providers shared with llmproxy", () => {
+  const expected: Record<string, string> = {
+    chutes: "https://llm.chutes.ai/v1",
+    deepinfra: "https://api.deepinfra.com/v1/openai",
+    hyperbolic: "https://api.hyperbolic.ai/inference/v1",
+    llm7: "https://api.llm7.io/v1",
+    nebius: "https://api.tokenfactory.nebius.com/v1",
+    novita: "https://api.novita.ai/openai/v1",
+    ovhcloud: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1",
+    pollinations: "https://gen.pollinations.ai/v1",
+    requesty: "https://router.requesty.ai/v1",
+    scaleway: "https://api.scaleway.ai/v1",
+  };
+  for (const [key, baseUrl] of Object.entries(expected)) {
+    test(`${key} uses its documented base URL and prompts for a key`, () => {
+      const template = TEMPLATES[key];
+      assert.equal(template.baseUrl, baseUrl);
+      assert.equal(template.keyless, false);
+      // A hint makes the key required; OVHcloud alone also allows anonymous use.
+      assert.equal(template.keyHint === undefined, key === "ovhcloud");
+    });
+  }
+});
+
+describe("scripts/add-provider.sh", () => {
+  const script = path.resolve("scripts", "add-provider.sh"); // npm test runs from the repo root
+  const helperSource = fs.readFileSync(script, "utf8").split("<<'NODE_EOF'\n")[1].split("\nNODE_EOF\n")[0];
+  const withDir = (body: (dir: string) => void) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "add-provider-"));
+    try { body(dir); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  };
+  const run = (dir: string, ...args: string[]) => {
+    const helper = path.join(dir, "helper.js");
+    fs.writeFileSync(helper, helperSource);
+    return execFileSync(process.execPath, [helper, ...args], { encoding: "utf8" });
+  };
+
+  test("is executable", () => {
+    assert.ok(fs.statSync(script).mode & 0o100);
+  });
+
+  test("patch-index adds a hyphenated provider to an older index.ts as valid code, with its discovery URL", () => withDir((dir) => {
+    const index = path.join(dir, "index.ts");
+    fs.writeFileSync(index, "export const TEMPLATES: Record<string, any> = {\n" +
+      "  openrouter: {\n    displayName: \"OpenRouter\",\n  },\n" +
+      "  custom: {\n    displayName: \"Custom\",\n  },\n};\n");
+    const template = TEMPLATES["cheaper-inference"];
+    const basic = JSON.stringify({
+      displayName: template.displayName, baseUrl: template.baseUrl, keyless: false, keyHint: template.keyHint,
+    });
+    assert.equal(run(dir, "patch-index", index, "cheaper-inference", basic), "patched");
+    const menu = JSON.parse(run(dir, "menu", index));
+    assert.deepEqual(menu.templates["cheaper-inference"], { ...template });
+    assert.equal(run(dir, "patch-index", index, "cheaper-inference", basic), "present");
+  }));
+
+  test("every built-in template matches index.ts", () => withDir((dir) => {
+    const index = path.join(dir, "index.ts");
+    fs.writeFileSync(index, "// no TEMPLATES here, so the menu is the built-in table\n");
+    const { templates } = JSON.parse(run(dir, "menu", index));
+    delete templates.custom;
+    assert.ok(templates["cheaper-inference"] && templates.scaleway);
+    for (const key of Object.keys(templates)) assert.deepEqual(templates[key], { ...TEMPLATES[key] }, key);
+  }));
+
+  test("models keeps Chat Completions models and reads their capabilities", () => withDir((dir) => {
+    const body = path.join(dir, "body.json");
+    fs.writeFileSync(body, JSON.stringify({ data: [
+      { id: "responses-only", supported_endpoints: ["/v1/responses"] },
+      { id: "chat", supported_endpoints: ["/v1/chat/completions"], capabilities: { vision: true, reasoning: true } },
+      { id: "plain" },
+    ] }));
+    assert.deepEqual(JSON.parse(run(dir, "models", body, "", "", "")), [
+      { id: "chat", input: ["text", "image"], reasoning: true },
+      { id: "plain" },
+    ]);
+  }));
 });
 
 describe("Atlara", () => {
