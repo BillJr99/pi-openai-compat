@@ -71,6 +71,7 @@ If pi is already running when you install, type `/reload` first.
 | **AIHubMix** | `https://aihubmix.com/v1` | API key from console.aihubmix.com (docs.aihubmix.com); use `/v1`, since `/api/v1` is a catalog-only API |
 | **Lunomi** | `https://api.lunomi.io/v1` | API key from lunomi.io/keys. The template selects the four standard chat IDs from the authenticated catalog. |
 | **Cheaper Inference** | `https://api.cheaperinference.com/v1` | [API key](https://www.cheaperinference.com/dashboard/keys) with Run inference access. Paid, and off until you add a key. Lists streaming text models with tool use and Chat Completions support. [Read this first](#cheaper-inference). |
+| **Bambooed** | `https://bambooed.ai/v1` | API key from your account at [bambooed.ai](https://bambooed.ai/llms.txt). Needs a paid plan or prepaid credits. [Details](#bambooed). |
 | **Atlara** | `https://api.atlara.ai/v1` | API key from cloud.atlara.ai (cloud.atlara.ai/docs). The template lists chat models from the authenticated `/v1/models?type=chat` catalog. |
 | **TeamoRouter** | `https://api.teamorouter.com/v1` | `sk-teamo-...` key from teamorouter.com (teamorouter.com/docs) |
 | **GMI Cloud** | `https://api.gmi-serving.com/v1` | API key from console.gmicloud.ai → Organization Settings → API Keys |
@@ -125,6 +126,22 @@ LongCat-2.5 supports text and image input, a 1,048,576-token context window,
 and up to 262,144 output tokens per request. This integration leaves the
 provider's thinking setting at its default. Check your account quota and
 pricing before use. [Model limits](https://longcat.chat/platform/docs/api/model-params) · [Image inputs](https://longcat.chat/platform/docs/image-video-understanding) · [Pricing](https://longcat.chat/platform/docs/pricing/longcat-2.5)
+
+### Bambooed
+
+Bambooed serves the Panda writing models and PanDesign-1, which turns a brief into one HTML page. Every request needs a paid plan or prepaid credits; without either it answers HTTP 402.
+
+| Model | Context window | Thinking |
+|---|---|---|
+| `panda-1` | 32K | Off unless you pick a level |
+| `panda-1-mini` | 16K | None |
+| `panda-1-nano` | 8K | None |
+| `bambooed-auto` (picks one of the three) | Set to 8K, the smallest of the three | None |
+| `pandesign-1` | 32K | On by default |
+
+The catalog does not list token limits, so the extension supplies them from [Bambooed's documentation](https://bambooed.ai/llms.txt). Thinking levels are low, medium, high and xhigh. Thinking tokens are billed as output. The small windows suit writing better than long coding sessions.
+
+Bambooed sits behind Cloudflare, which refuses API clients on some networks with HTTP 403 and a browser check. `/compat-login` tells you when that happens. The key was not tested in that case, so try another network or ask Bambooed to allow yours.
 
 ### Cheaper Inference
 
