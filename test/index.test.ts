@@ -52,12 +52,16 @@ import {
   tryRegisterProvider,
   TYPESAFE_DEFAULT_MODEL,
   TYPESAFE_PROTOCOL,
+  __resetTypesafeToolForTests,
+  __setTestConfigFile,
   callTypesafeSystemOne,
   checkTypesafeKey,
   executeTypesafeDecide,
   isTypesafeProvider,
+  redactTypesafeKey,
   registerTypesafeTool,
 } from "../index.ts";
+import extensionFactory from "../index.ts";
 
 /**
  * pi's ModelRegistry.validateProviderConfig, reproduced from
@@ -1709,5 +1713,199 @@ describe("TypeSafe decision model (Jev)", () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("TypeSafe key safety and real login/logout commands", () => {
+  const MARKER = "DUMMY-MARKER-KEY-9f8e7d";
+
+  function makeFakePi(
+    registeredProviders: string[],
+    registeredTools: Array<{ name: string }>,
+    commands: Record<string, any>,
+    events: Record<string, any>,
+  ): any {
+    return {
+      registerProvider: (key: string) => { registeredProviders.push(key); },
+      unregisterProvider: () => { throw new Error("not registered"); },
+      registerTool: (tool: any) => { registeredTools.push(tool); },
+      registerCommand: (name: string, def: any) => { commands[name] = def; },
+      on: (event: string, handler: any) => { events[event] = handler; },
+    };
+  }
+
+  test("an echoed key never reaches a systemone error", async (t) => {
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () => ({
+      ok: false,
+      status: 401,
+      text: async () => `bad auth, saw [${MARKER}] in the header`,
+    })) as any;
+    t.after(() => { globalThis.fetch = original; });
+
+    const err = await callTypesafeSystemOne("https://api.typesafe.ai/v1", MARKER,
+      { model: "jev-latest", state: "x", questions: {} }, undefined).then(
+      () => { throw new Error("should have thrown"); },
+      (e) => e as Error,
+    );
+    assert.match(err.message, /HTTP 401/);
+    assert.match(err.message, /\[redacted\]/);
+    assert.ok(!err.message.includes(MARKER));
+  });
+
+  test("an echoed key never reaches a fetch failure", async () => {
+    const fetchImpl = (async () => {
+      throw new Error(`socket hung up while sending ${MARKER}`);
+    }) as any;
+    const err = await callTypesafeSystemOne("https://api.typesafe.ai/v1", MARKER,
+      { model: "jev-latest", state: "x", questions: {} }, undefined, fetchImpl).then(
+      () => { throw new Error("should have thrown"); },
+      (e) => e as Error,
+    );
+    assert.match(err.message, /socket hung up/);
+    assert.ok(!err.message.includes(MARKER));
+  });
+
+  test("an echoed key never reaches a key-check failure", async (t) => {
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () => ({
+      ok: false,
+      status: 500,
+      json: async () => { throw new Error("no json"); },
+      text: async () => `upstream echoed ${MARKER}`,
+    })) as any;
+    t.after(() => { globalThis.fetch = original; });
+
+    const err = await checkTypesafeKey("https://api.typesafe.ai/v1", MARKER).then(
+      () => { throw new Error("should have thrown"); },
+      (e) => e as Error,
+    );
+    assert.match(err.message, /HTTP 500/);
+    assert.ok(!err.message.includes(MARKER));
+  });
+
+  test("redactTypesafeKey keeps status text and truncates", () => {
+    assert.equal(redactTypesafeKey("plain failure", MARKER), "plain failure");
+    assert.equal(redactTypesafeKey(`saw ${MARKER} twice ${MARKER}`, MARKER), "saw [redacted] twice [redacted]");
+  });
+
+  test("real /compat-login registers the tool, never a chat provider", async (t) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "typesafe-login-"));
+    const configFile = path.join(dir, "config.json");
+    __setTestConfigFile(configFile);
+    __resetTypesafeToolForTests();
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ models: [{ name: "jev-latest" }] }),
+    })) as any;
+    t.after(() => {
+      globalThis.fetch = original;
+      __setTestConfigFile(null);
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    const registeredProviders: string[] = [];
+    const registeredTools: Array<{ name: string }> = [];
+    const commands: Record<string, any> = {};
+    const events: Record<string, any> = {};
+    const fakePi = makeFakePi(registeredProviders, registeredTools, commands, events);
+    await extensionFactory(fakePi);
+
+    const notes: string[] = [];
+    const fakeCtx = {
+      ui: {
+        input: async () => MARKER,
+        select: async () => "TypeSafe",
+        notify: (msg: string) => { notes.push(String(msg)); },
+        confirm: async () => true,
+      },
+    } as any;
+    await commands["compat-login"].handler({}, fakeCtx);
+
+    assert.deepEqual(registeredProviders, []);
+    assert.deepEqual(registeredTools.map((tool) => tool.name), ["typesafe_decide"]);
+    const saved = JSON.parse(fs.readFileSync(configFile, "utf8"));
+    assert.equal(saved.providers.typesafe.apiKey, MARKER);
+    assert.equal(saved.providers.typesafe.protocol, "typesafe");
+    assert.deepEqual(saved.providers.typesafe.cachedModels, []);
+    assert.ok(notes.some((n) => n.includes("typesafe_decide")));
+
+    // A new session re-arms the tool from the saved key, still with no chat
+    // registration and no network discovery.
+    await events["session_start"]({}, { ui: { notify: () => {} } } as any);
+    assert.deepEqual(registeredProviders, []);
+    assert.deepEqual(registeredTools.map((tool) => tool.name), ["typesafe_decide"]);
+  });
+
+  test("real /compat-logout removes the login and disarms the tool", async (t) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "typesafe-logout-"));
+    const configFile = path.join(dir, "config.json");
+    __setTestConfigFile(configFile);
+    __resetTypesafeToolForTests();
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ models: [{ name: "jev-latest" }] }),
+    })) as any;
+    t.after(() => {
+      globalThis.fetch = original;
+      __setTestConfigFile(null);
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    const tools: any[] = [];
+    const commands: Record<string, any> = {};
+    const fakePi = makeFakePi([], tools, commands, {});
+    (fakePi as any).registerProvider = () => { throw new Error("must never register typesafe"); };
+    await extensionFactory(fakePi);
+    const loginCtx = {
+      ui: {
+        input: async () => MARKER,
+        select: async () => "TypeSafe",
+        notify: () => {},
+        confirm: async () => true,
+      },
+    } as any;
+    await commands["compat-login"].handler({}, loginCtx);
+    assert.equal(tools.length, 1);
+
+    const logoutCtx = {
+      ui: {
+        input: async () => { throw new Error("no input expected"); },
+        select: async () => { throw new Error("single provider confirms directly"); },
+        notify: () => {},
+        confirm: async () => true,
+      },
+    } as any;
+    await commands["compat-logout"].handler({}, logoutCtx);
+    const saved = JSON.parse(fs.readFileSync(configFile, "utf8"));
+    assert.deepEqual(saved.providers, {});
+
+    const fetchImpl = (async () => { throw new Error("must not fetch"); }) as any;
+    await assert.rejects(
+      () => executeTypesafeDecide({ state: "x", questions: {} }, undefined,
+        { loadConfig: (() => saved), fetchImpl } as any),
+      /compat-login/,
+    );
+  });
+
+  test("an empty config registers no tool", async (t) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "typesafe-empty-"));
+    const configFile = path.join(dir, "config.json");
+    fs.writeFileSync(configFile, JSON.stringify({ previousModel: null, providers: {} }));
+    __setTestConfigFile(configFile);
+    __resetTypesafeToolForTests();
+    t.after(() => {
+      __setTestConfigFile(null);
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    const tools: any[] = [];
+    const fakePi = makeFakePi([], tools, {}, {});
+    await extensionFactory(fakePi);
+    assert.deepEqual(tools, []);
   });
 });

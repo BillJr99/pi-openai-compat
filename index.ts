@@ -989,12 +989,13 @@ function ensureConfigDir(): void {
 function loadConfig(): ExtensionConfig {
   const empty: ExtensionConfig = { previousModel: null, providers: {} };
   try {
+    const file = testConfigFilePath ?? CONFIG_PATH;
     ensureConfigDir();
-    if (!fs.existsSync(CONFIG_PATH)) return empty;
+    if (!fs.existsSync(file)) return empty;
     // Repair a config written before the extension enforced 0600.
-    restrictPermissions(CONFIG_PATH, CONFIG_FILE_MODE);
+    restrictPermissions(file, CONFIG_FILE_MODE);
 
-    const raw = JSON.parse(fs.readFileSync(CONFIG_PATH, "utf-8")) as Record<string, unknown>;
+    const raw = JSON.parse(fs.readFileSync(file, "utf-8")) as Record<string, unknown>;
     const config: ExtensionConfig = {
       previousModel: (raw.previousModel as any) ?? null,
       providers: (raw.providers as Record<string, ProviderConfig>) ?? {},
@@ -1019,10 +1020,22 @@ function loadConfig(): ExtensionConfig {
   }
 }
 
+/** Test seam: when set, loadConfig/saveConfig use this file instead. */
+let testConfigFilePath: string | null = null;
+
+/**
+ * Point loadConfig/saveConfig at a throwaway file (tests only). Pass null to
+ * restore the real config path. Tests must restore when done.
+ */
+export function __setTestConfigFile(file: string | null): void {
+  testConfigFilePath = file;
+}
+
 function saveConfig(config: ExtensionConfig): void {
   try {
-    ensureConfigDir();
-    fs.writeFileSync(CONFIG_PATH, JSON.stringify(config, null, 2), {
+    const file = testConfigFilePath ?? CONFIG_PATH;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(config, null, 2), {
       encoding: "utf-8",
       mode: CONFIG_FILE_MODE,
     });
@@ -1884,6 +1897,17 @@ export interface TypesafeAnswers {
 }
 
 /**
+ * Remove the API key from server-controlled text before it reaches an error.
+ * A misbehaving endpoint may echo the request back (headers, body, or URL),
+ * so every echoed fragment is scrubbed, then truncated.
+ */
+export function redactTypesafeKey(text: string, apiKey: string): string {
+  if (!text) return text;
+  const scrubbed = apiKey.length > 0 ? text.split(apiKey).join("[redacted]") : text;
+  return scrubbed.slice(0, MAX_ERROR_BODY);
+}
+
+/**
  * POST a decision request to TypeSafe and return the parsed response.
  * `fetchImpl` exists so tests can substitute a mock; production passes the
  * global fetch. The API key travels only in the Authorization header and is
@@ -1913,11 +1937,11 @@ export async function callTypesafeSystemOne(
     if (e instanceof DOMException && e.name === "AbortError") {
       throw new Error("TypeSafe: request aborted.");
     }
-    throw new Error(`TypeSafe: request failed: ${(e as Error)?.message ?? e}`);
+    throw new Error(`TypeSafe: request failed: ${redactTypesafeKey((e as Error)?.message ?? `${e}`, apiKey)}`);
   }
   const text = await res.text();
   if (!res.ok) {
-    throw new Error(`TypeSafe: request failed (HTTP ${res.status}): ${text.slice(0, MAX_ERROR_BODY)}`);
+    throw new Error(`TypeSafe: request failed (HTTP ${res.status}): ${redactTypesafeKey(text, apiKey)}`);
   }
   try {
     return JSON.parse(text) as { model: string; answers: TypesafeAnswers; usage: unknown };
@@ -1973,6 +1997,11 @@ export async function executeTypesafeDecide(
 // closed (no key saved) until the next /compat-login.
 let typesafeToolRegistered = false;
 
+/** Forget a previous tool registration (tests only). */
+export function __resetTypesafeToolForTests(): void {
+  typesafeToolRegistered = false;
+}
+
 /** Register the typesafe_decide tool, once per process. */
 export function registerTypesafeTool(pi: ExtensionAPI): void {
   if (typesafeToolRegistered) return;
@@ -2004,14 +2033,14 @@ export async function checkTypesafeKey(
   try {
     res = await fetchImpl(`${baseUrl.replace(/\/+$/, "")}/models`, { headers: catalogHeaders(baseUrl, apiKey) });
   } catch (e) {
-    throw new Error(`TypeSafe: could not reach ${baseUrl} (${(e as Error)?.message ?? e}). Key not saved.`);
+    throw new Error(`TypeSafe: could not reach ${baseUrl} (${redactTypesafeKey((e as Error)?.message ?? `${e}`, apiKey)}). Key not saved.`);
   }
   if (res.status === 401 || res.status === 403) {
     throw new Error("TypeSafe: the key was rejected (HTTP " + res.status + "). Key not saved.");
   }
   if (!res.ok) {
     const text = await res.text();
-    throw new Error(`TypeSafe: key check failed (HTTP ${res.status}): ${text.slice(0, MAX_ERROR_BODY)}. Key not saved.`);
+    throw new Error(`TypeSafe: key check failed (HTTP ${res.status}): ${redactTypesafeKey(text, apiKey)}. Key not saved.`);
   }
   let data: unknown;
   try {
