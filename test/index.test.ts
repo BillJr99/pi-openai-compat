@@ -1924,3 +1924,83 @@ describe("TypeSafe key safety and real login/logout commands", () => {
     assert.deepEqual(tools, []);
   });
 });
+
+describe("shell wizard TypeSafe flow", () => {
+  const MARKER = "DUMMY-SHELL-KEY";
+
+  function isolatedShell() {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "typesafe-shell-"));
+    const home = path.join(dir, "home");
+    const bin = path.join(dir, "bin");
+    fs.mkdirSync(home, { recursive: true });
+    fs.mkdirSync(bin, { recursive: true });
+    fs.writeFileSync(path.join(bin, "curl"), `#!/bin/bash
+out=""; want=""; url=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o) out="$2"; shift 2 ;;
+    -H) case "$2" in Authorization:*) want="$2";; esac; shift 2 ;;
+    -w|--max-time) shift 2 ;;
+    -sS) shift ;;
+    *) url="$1"; shift ;;
+  esac
+done
+case "$url" in
+  */models)
+    case "$want" in
+      *"${MARKER}"*) printf '{"models":[{"name":"jev-latest"}]}' > "$out"; printf 200 ;;
+      *) printf 'rejected' > "$out"; printf 401 ;;
+    esac ;;
+  *) printf 'unexpected' > "$out"; printf 404 ;;
+esac
+`);
+    fs.chmodSync(path.join(bin, "curl"), 0o755);
+    return { dir, home, bin, config: path.join(home, "compat.json") };
+  }
+
+  function runWizard(shell: ReturnType<typeof isolatedShell>, answers: string[]) {
+    const script = path.resolve("scripts", "add-provider.sh");
+    return execFileSync("bash", [script], {
+      encoding: "utf8",
+      input: answers.join("\n") + "\n",
+      env: { ...process.env, HOME: shell.home, PATH: `${shell.bin}:${process.env.PATH}` },
+    });
+  }
+
+  test("a typesafe login saves protocol with no models and reports the tool", () => {
+    const shell = isolatedShell();
+    try {
+      const out = runWizard(shell, ["", "typesafe", "", "", MARKER, shell.config, ""]);
+      assert.match(out, /typesafe_decide/);
+      assert.match(out, /no chat models were registered/);
+      assert.ok(!out.includes("Model IDs:"), "must skip the chat model picker");
+      assert.ok(!out.includes("model(s)."), "must skip the chat catalog count");
+      const saved = JSON.parse(fs.readFileSync(shell.config, "utf8"));
+      assert.equal(saved.providers.typesafe.protocol, "typesafe");
+      assert.deepEqual(saved.providers.typesafe.cachedModels, []);
+      assert.equal(saved.providers.typesafe.apiKey, MARKER);
+      assert.equal(saved.providers.typesafe.baseUrl, "https://api.typesafe.ai/v1");
+    } finally {
+      fs.rmSync(shell.dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a rejected shell key is not saved", () => {
+    const shell = isolatedShell();
+    try {
+      const err = (() => {
+        try {
+          runWizard(shell, ["", "typesafe", "", "", "BAD-KEY", shell.config, ""]);
+        } catch (e) {
+          return e as any;
+        }
+        throw new Error("should have exited nonzero");
+      })();
+      const combined = String(err.stdout ?? "") + String(err.stderr ?? "") + String(err.message ?? "");
+      assert.match(combined, /rejected/);
+      assert.ok(!fs.existsSync(shell.config), "rejected key must not create a config");
+    } finally {
+      fs.rmSync(shell.dir, { recursive: true, force: true });
+    }
+  });
+});
