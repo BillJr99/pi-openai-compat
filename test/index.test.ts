@@ -260,6 +260,18 @@ describe("scripts/add-provider.sh", () => {
     for (const key of Object.keys(templates)) assert.deepEqual(templates[key], { ...TEMPLATES[key] }, key);
   }));
 
+  test("LongCat keeps every model in the live catalog", () => withDir((dir) => {
+    const index = path.join(dir, "index.ts");
+    fs.writeFileSync(index, "");
+    const { templates } = JSON.parse(run(dir, "menu", index));
+    const body = path.join(dir, "body.json");
+    const data = [{ id: "LongCat-2.5" }, { id: "LongCat-2.6-Flash-Preview" }];
+    fs.writeFileSync(body, JSON.stringify({ data }));
+    const filter = templates.longcat.modelFilter;
+    assert.equal(filter, undefined);
+    assert.deepEqual(JSON.parse(run(dir, "models", body, "", "", JSON.stringify(filter ?? []))), data);
+  }));
+
   test("models reads Bambooed thinking levels", () => withDir((dir) => {
     const body = path.join(dir, "body.json");
     fs.writeFileSync(body, JSON.stringify({ data: [
@@ -320,12 +332,14 @@ describe("JetBrains Junie (Ingrazzio)", () => {
 });
 
 describe("LongCat API Platform", () => {
-  test("discovers the current direct model with bearer authentication", async (t) => {
+  test("registers the full direct catalog with bearer authentication", async (t) => {
     const template = TEMPLATES.longcat;
+    assert.equal(template.modelFilter, undefined);
+    const ids = ["LongCat-2.5", "LongCat-2.6-Flash-Preview"];
     assert.equal(template.keyless, false);
     const fetch = t.mock.method(globalThis, "fetch", async (_url: string, _options: RequestInit) => new Response(JSON.stringify({
       object: "list",
-      data: [{ id: "LongCat-2.5", object: "model", owned_by: "LongCat" }],
+      data: ids.map((id) => ({ id, object: "model", owned_by: "LongCat" })),
     })));
     const cachedModels = await fetchModels(template.baseUrl, "fixture-bearer");
     const [url, options] = fetch.mock.calls[0].arguments;
@@ -344,7 +358,7 @@ describe("LongCat API Platform", () => {
     assert.equal(registration.key, "compat-longcat");
     assert.equal(registration.config.api, "openai-completions");
     const [model] = registration.config.models;
-    assert.equal(model.id, "LongCat-2.5");
+    assert.deepEqual(registration.config.models.map(({ id }: { id: string }) => id), ids);
     assert.equal(model.contextWindow, 1_048_576);
     assert.equal(model.maxTokens, 262_144);
     assert.deepEqual(model.input, ["text", "image"]);
