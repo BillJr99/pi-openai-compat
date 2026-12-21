@@ -116,9 +116,12 @@ and enter the host root or `/v1` instead. Junie credits are a paid pool.
 ### LongCat API Platform
 
 Create a key in the [LongCat API Platform](https://longcat.chat/platform), then
-choose **LongCat API Platform** in `/compat-login` and select
-`compat-longcat/LongCat-2.5` in `/model`. The extension reads the live model
-catalog and sends OpenAI-compatible Chat Completions using bearer
+choose **LongCat API Platform** in `/compat-login`. Both the command and
+`scripts/add-provider.sh` load the full catalog that LongCat returns for your key.
+In `/model`, select any listed `compat-longcat/` model, such as
+`compat-longcat/LongCat-2.5` or `compat-longcat/LongCat-2.6-Flash-Preview`.
+
+The extension sends OpenAI-compatible Chat Completions using bearer
 authentication. This is the direct Meituan provider, separate from any LongCat
 models offered by Nous Research Portal. [Model catalog](https://longcat.chat/platform/docs/api/models) · [Chat Completions](https://longcat.chat/platform/docs/api/chat)
 
