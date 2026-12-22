@@ -73,7 +73,7 @@ If pi is already running when you install, type `/reload` first.
 | **Cheaper Inference** | `https://api.cheaperinference.com/v1` | [API key](https://www.cheaperinference.com/dashboard/keys) with Run inference access. Paid, and off until you add a key. Lists streaming text models with tool use and Chat Completions support. [Read this first](#cheaper-inference). |
 | **Bambooed** | `https://bambooed.ai/v1` | API key from your account at [bambooed.ai](https://bambooed.ai/llms.txt). Needs a paid plan or prepaid credits. [Details](#bambooed). |
 | **Atlara** | `https://api.atlara.ai/v1` | API key from cloud.atlara.ai (cloud.atlara.ai/docs). The template lists chat models from the authenticated `/v1/models?type=chat` catalog. |
-| **Hopscotch** | `https://api.hopscotchlabs.ai/v1` | API key from hopscotchlabs.ai/keys (docs.hopscotchlabs.ai). The template selects three chat IDs from the authenticated catalog; ids are `provider/model`. |
+| **Hopscotch** | `https://api.hopscotchlabs.ai/v1` | API key from https://platform.hopscotchlabs.ai/keys (docs.hopscotchlabs.ai). Paid API. Discovery and refresh accept only `z-ai/glm-5.3`, `anthropic/claude-sonnet-5-5` and `moonshot-kimi/kimi-k3.1-pro`. No match leaves existing settings intact. |
 | **TeamoRouter** | `https://api.teamorouter.com/v1` | `sk-teamo-...` key from teamorouter.com (teamorouter.com/docs) |
 | **GMI Cloud** | `https://api.gmi-serving.com/v1` | API key from console.gmicloud.ai → Organization Settings → API Keys |
 | **Token Harbor** | `https://tokenharbor.ai/v1` | `thk_live_...` Universal Key from tokenharbor.ai/dashboard/api-keys |

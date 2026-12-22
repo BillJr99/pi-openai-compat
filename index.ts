@@ -716,7 +716,7 @@ export const TEMPLATES: Record<string, {
     // video and audio models. Ids are always provider/model; a bare id is
     // refused with 400 model_id_not_pinned. modelFilter keeps chat models
     // that handle pi's tool schemas.
-    keyHint: "Get an API key at hopscotchlabs.ai/keys (docs at docs.hopscotchlabs.ai). Model discovery requires a key.",
+    keyHint: "Get an API key at https://platform.hopscotchlabs.ai/keys (docs at docs.hopscotchlabs.ai). Model discovery requires a key.",
     modelFilter: [
       "z-ai/glm-5.3",
       "anthropic/claude-sonnet-5-5",
@@ -1331,6 +1331,8 @@ export async function fetchModels(
   }
 
   const cloudflare = isCloudflareCatalog(baseUrl);
+  // Refresh and startup also use this path, without the login template.
+  const hopscotch = baseUrl.replace(/\/+$/, "") === TEMPLATES.hopscotch.baseUrl;
   return raw
     .filter((m) => {
       // Some catalogs (Cheaper Inference, NVIDIA) publish each model's endpoints.
@@ -1374,6 +1376,7 @@ export async function fetchModels(
             : undefined),
       };
     })
+    .filter((m) => !hopscotch || TEMPLATES.hopscotch.modelFilter?.includes(m.id))
     .filter((m) => Boolean(m.id) && !(cloudflare && RETIRED_WORKERS_AI_MODELS.has(m.id)))
     .sort((a, b) => a.id.localeCompare(b.id));
 }
@@ -2462,6 +2465,10 @@ export default async function (pi: ExtensionAPI) {
         }
       }
       if (!models.length) {
+        if (key === "hopscotch") {
+          ctx.ui.notify("No supported Hopscotch chat models found. Nothing was saved.", "error");
+          return;
+        }
         // An empty catalog is not a failure: local runners (Docker Model
         // Runner, Ollama, LM Studio) legitimately report zero models until one
         // is pulled or loaded. Save the provider so /compat-refresh can pick
