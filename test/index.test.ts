@@ -272,6 +272,21 @@ describe("scripts/add-provider.sh", () => {
     assert.deepEqual(JSON.parse(run(dir, "models", body, "", "", JSON.stringify(filter ?? []))), data);
   }));
 
+  test("Hopscotch installer never falls back to the mixed catalog", () => withDir((dir) => {
+    const body = path.join(dir, "body.json");
+    const index = path.join(dir, "index.ts");
+    fs.writeFileSync(index, "");
+    const tpl = JSON.parse(run(dir, "menu", index)).templates.hopscotch;
+    const models = () => JSON.parse(run(dir, "models", body, "", "", JSON.stringify(tpl.modelFilter), "hopscotch"));
+    const data = [{ id: "other/video" }];
+    fs.writeFileSync(body, JSON.stringify({ data }));
+    assert.deepEqual(models(), []);
+    data.push({ id: "z-ai/glm-5.3" });
+    fs.writeFileSync(body, JSON.stringify({ data }));
+    assert.deepEqual(models(), [data[1]]);
+    assert.deepEqual(tpl.modelFilter, TEMPLATES.hopscotch.modelFilter);
+  }));
+
   test("models reads Bambooed thinking levels", () => withDir((dir) => {
     const body = path.join(dir, "body.json");
     fs.writeFileSync(body, JSON.stringify({ data: [
@@ -306,6 +321,27 @@ describe("Atlara", () => {
     assert.equal(template.keyless, false);
     assert.equal(template.modelsUrl, "https://api.atlara.ai/v1/models?type=chat");
     assert.equal(template.modelFilter, undefined);
+  });
+});
+
+describe("Hopscotch", () => {
+  test("discovery and refresh keep only pinned chat models", async (t) => {
+    const data = [{ id: "other/video" }];
+    t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({ data })));
+    const url = TEMPLATES.hopscotch.baseUrl;
+    assert.deepEqual(await fetchModels(url, "fixture"), []);
+    data.push({ id: "z-ai/glm-5.3" });
+    assert.deepEqual((await fetchModels(url + "/", "fixture")).map(m => m.id), ["z-ai/glm-5.3"]);
+    assert.equal((await fetchModels("https://example.test/v1", null)).length, 2);
+  });
+
+  test("requires a key and keeps pinned provider/model chat ids", () => {
+    const template = TEMPLATES.hopscotch;
+    assert.equal(template.baseUrl, "https://api.hopscotchlabs.ai/v1");
+    assert.equal(template.keyless, false);
+    assert.equal(template.modelsUrl, undefined);
+    assert.ok(template.modelFilter && template.modelFilter.length > 0);
+    for (const id of template.modelFilter) assert.match(id, /^[^/]+\/[^/]+$/);
   });
 });
 
