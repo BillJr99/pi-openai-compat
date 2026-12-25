@@ -171,6 +171,8 @@ type RawModel = {
   input_modalities?: unknown;
   supported_parameters?: unknown;
   supportedParameters?: unknown;
+  // TrustedRouter's own block: {supports_chat, ...}.
+  trustedrouter?: unknown;
   reasoning_efforts?: unknown;
   reasoningEfforts?: unknown;
   thinking_level_map?: unknown;
@@ -722,6 +724,16 @@ export const TEMPLATES: Record<string, {
       "anthropic/claude-sonnet-5-5",
       "moonshot-kimi/kimi-k3.1-pro",
     ],
+  },
+  trustedrouter: {
+    displayName: "TrustedRouter",
+    baseUrl: "https://api.trustedrouter.com/v1",
+    keyless: false,
+    // GET /v1/models answers without a key in the OpenRouter-style
+    // {"data": [...]} shape and also lists embedding, image, video and other
+    // non-chat models. Each entry carries trustedrouter.supports_chat, which
+    // fetchModels uses to keep the chat models.
+    keyHint: "Create an API key at https://trustedrouter.com/console/api-keys?utm_source=pi-openai-compat (docs at https://trustedrouter.com/docs?utm_source=pi-openai-compat).",
   },
   teamorouter: {
     displayName: "TeamoRouter",
@@ -1340,6 +1352,8 @@ export async function fetchModels(
       if (Array.isArray(m.supported_endpoints) && !m.supported_endpoints.includes("/v1/chat/completions")) {
         return false;
       }
+      // TrustedRouter marks each model's chat support instead.
+      if (isRecord(m.trustedrouter) && m.trustedrouter.supports_chat === false) return false;
       if (keepTask === undefined) return true;
       const taskName = m.task?.name ?? "";
       return taskName.toLowerCase() === keepTask.toLowerCase();
@@ -1889,6 +1903,9 @@ export function registerProvider(
   // turn would fail against an API with no chat endpoint.
   if (isTypesafeProvider(p)) return;
   const caching = resolvePromptCaching(globalCaching, p.promptCaching);
+  // A fixed app name, so TrustedRouter can see the traffic comes from here.
+  // No other provider receives it.
+  const trustedRouter = normalizeEndpoint(p.baseUrl) === TEMPLATES.trustedrouter.baseUrl;
   pi.registerProvider(compatKey(key), {
     name: `compat/${key.replace(/_/g, "-")}`,
     baseUrl: p.baseUrl,
@@ -1900,6 +1917,7 @@ export function registerProvider(
     // this; ones that require a key return a clean 401.
     apiKey: p.apiKey ?? KEYLESS_PLACEHOLDER,
     api: "openai-completions" as const,
+    ...(trustedRouter ? { headers: { "X-Title": "pi-openai-compat" } } : {}),
     models: buildProviderModels(p.cachedModels, nativeModels, p.baseUrl, caching),
   });
 }

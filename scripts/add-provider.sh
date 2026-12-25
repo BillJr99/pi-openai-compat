@@ -116,6 +116,16 @@ const BUILTIN = {
       "moonshot-kimi/kimi-k3.1-pro",
     ],
   },
+  trustedrouter: {
+    displayName: "TrustedRouter",
+    baseUrl: "https://api.trustedrouter.com/v1",
+    keyless: false,
+    // GET /v1/models answers without a key in the OpenRouter-style
+    // {"data": [...]} shape and also lists embedding, image, video and other
+    // non-chat models. Each entry carries trustedrouter.supports_chat, which
+    // normalizeModels uses to keep the chat models.
+    keyHint: "Create an API key at https://trustedrouter.com/console/api-keys?utm_source=pi-openai-compat (docs at https://trustedrouter.com/docs?utm_source=pi-openai-compat).",
+  },
   teamorouter: {
     displayName: "TeamoRouter",
     baseUrl: "https://api.teamorouter.com/v1",
@@ -313,6 +323,7 @@ const BUILTIN_AUTH = {
   bambooed: "API key from your account at bambooed.ai (bambooed.ai/llms.txt). Needs a paid plan or prepaid credits",
   atlara: "API key from cloud.atlara.ai (cloud.atlara.ai/docs)",
   hopscotch: "API key from https://platform.hopscotchlabs.ai/keys (docs.hopscotchlabs.ai)",
+  trustedrouter: "API key from https://trustedrouter.com/console/api-keys?utm_source=pi-openai-compat",
   teamorouter: "`sk-teamo-...` key from teamorouter.com (teamorouter.com/docs)",
   gmi: "API key from console.gmicloud.ai → Organization Settings → API Keys",
   tokenharbor: "`thk_live_...` Universal Key from tokenharbor.ai/dashboard/api-keys",
@@ -424,6 +435,7 @@ function normalizeModels(body, idField, keepTask) {
   return raw
     .filter((m) => {
       if (Array.isArray(m?.supported_endpoints) && !m.supported_endpoints.includes("/v1/chat/completions")) return false;
+      if (m?.trustedrouter?.supports_chat === false) return false;
       if (!keepTask) return true;
       const name = (m && m.task && m.task.name) || "";
       return name.toLowerCase() === keepTask.toLowerCase();
