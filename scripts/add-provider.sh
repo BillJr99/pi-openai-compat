@@ -116,6 +116,21 @@ const BUILTIN = {
       "moonshot-kimi/kimi-k3.1-pro",
     ],
   },
+  martllm: {
+    displayName: "MartLLM",
+    baseUrl: "https://api.martllm.com/v1",
+    keyless: false,
+    // GET /v1/models lists chat models only (image, video and speech models
+    // sit behind ?type=), each with context_length and
+    // architecture.input_modalities. Ids are maker/model. modelFilter keeps
+    // chat models that handle pi's tool schemas.
+    keyHint: "Get an API key at martllm.com/dashboard/keys (docs at martllm.com/docs). Prepaid credit.",
+    modelFilter: [
+      "deepseek/deepseek-v4-flash",
+      "google/gemini-3.1-flash-lite",
+      "z-ai/glm-5.3",
+    ],
+  },
   teamorouter: {
     displayName: "TeamoRouter",
     baseUrl: "https://api.teamorouter.com/v1",
@@ -313,6 +328,7 @@ const BUILTIN_AUTH = {
   bambooed: "API key from your account at bambooed.ai (bambooed.ai/llms.txt). Needs a paid plan or prepaid credits",
   atlara: "API key from cloud.atlara.ai (cloud.atlara.ai/docs)",
   hopscotch: "API key from https://platform.hopscotchlabs.ai/keys (docs.hopscotchlabs.ai)",
+  martllm: "API key from martllm.com/dashboard/keys (martllm.com/docs). Prepaid credit",
   teamorouter: "`sk-teamo-...` key from teamorouter.com (teamorouter.com/docs)",
   gmi: "API key from console.gmicloud.ai → Organization Settings → API Keys",
   tokenharbor: "`thk_live_...` Universal Key from tokenharbor.ai/dashboard/api-keys",

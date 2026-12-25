@@ -345,6 +345,17 @@ describe("Hopscotch", () => {
   });
 });
 
+describe("MartLLM", () => {
+  test("requires a key and keeps maker/model chat ids", () => {
+    const template = TEMPLATES.martllm;
+    assert.equal(template.baseUrl, "https://api.martllm.com/v1");
+    assert.equal(template.keyless, false);
+    assert.equal(template.modelsUrl, undefined);
+    assert.ok(template.modelFilter && template.modelFilter.length > 0);
+    for (const id of template.modelFilter) assert.match(id, /^[^/]+\/[^/]+$/);
+  });
+});
+
 describe("JetBrains Junie (Ingrazzio)", () => {
   test("is a keyed, URL-editable template that fetches the catalog with bearer auth", async (t) => {
     const template = TEMPLATES.junie;
