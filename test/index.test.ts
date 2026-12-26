@@ -272,6 +272,17 @@ describe("scripts/add-provider.sh", () => {
     assert.deepEqual(JSON.parse(run(dir, "models", body, "", "", JSON.stringify(filter ?? []))), data);
   }));
 
+  test("MartLLM installer rejects an unlisted or unavailable catalog", () => withDir((dir) => {
+    const body = path.join(dir, "body.json");
+    const filter = TEMPLATES.martllm.modelFilter!;
+    const row = { available: true, supports_tools: true, supported_parameters: ["tools"] };
+    const list = () => JSON.parse(run(dir, "models", body, "", "", JSON.stringify(filter), "martllm"));
+    fs.writeFileSync(body, JSON.stringify({data: [{...row, id: "other/model"}]}));
+    assert.deepEqual(list(), []);
+    fs.writeFileSync(body, JSON.stringify({data: [{...row, id: filter[0]}, {...row, id: filter[1], available: false}]}));
+    assert.deepEqual(list(), [{id: filter[0]}]);
+  }));
+
   test("Hopscotch installer never falls back to the mixed catalog", () => withDir((dir) => {
     const body = path.join(dir, "body.json");
     const index = path.join(dir, "index.ts");
@@ -346,6 +357,15 @@ describe("Hopscotch", () => {
 });
 
 describe("MartLLM", () => {
+  test("refresh and startup require available pinned models with tools", async (t) => {
+    const tpl = TEMPLATES.martllm;
+    const [a,b,c] = tpl.modelFilter!;
+    const row = { available: true, supports_tools: true, supported_parameters: ["tools"] };
+    const data = [{...row,id:a}, {...row,id:b,supports_tools:false}, {...row,id:c,supported_parameters:[]}, {...row,id:"other/model"}];
+    t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({data})));
+    assert.deepEqual((await fetchModels(tpl.baseUrl + "/", "fixture")).map(m => m.id), [a]);
+    assert.equal((await fetchModels("https://example.org/v1", "fixture")).length, 4);
+  });
   test("requires a key and keeps maker/model chat ids", () => {
     const template = TEMPLATES.martllm;
     assert.equal(template.baseUrl, "https://api.martllm.com/v1");

@@ -170,6 +170,8 @@ type RawModel = {
   supported_endpoints?: unknown;
   input_modalities?: unknown;
   supported_parameters?: unknown;
+  available?: unknown;
+  supports_tools?: unknown;
   supportedParameters?: unknown;
   reasoning_efforts?: unknown;
   reasoningEfforts?: unknown;
@@ -1355,6 +1357,10 @@ export async function fetchModels(
       if (Array.isArray(m.supported_endpoints) && !m.supported_endpoints.includes("/v1/chat/completions")) {
         return false;
       }
+      if (normalizeEndpoint(baseUrl) === TEMPLATES.martllm.baseUrl &&
+          !(m.available === true && m.supports_tools === true && Array.isArray(m.supported_parameters) &&
+            m.supported_parameters.includes("tools") && typeof m.id === "string" &&
+            TEMPLATES.martllm.modelFilter?.includes(m.id))) return false;
       if (keepTask === undefined) return true;
       const taskName = m.task?.name ?? "";
       return taskName.toLowerCase() === keepTask.toLowerCase();

@@ -426,7 +426,7 @@ function templateMenu(indexPath) {
 
 /** Mirror of fetchModels() in index.ts: normalize the catalog payload, honour
  *  the id-field / task overrides, drop empty ids, sort by id. */
-function normalizeModels(body, idField, keepTask) {
+function normalizeModels(body, idField, keepTask, templateKey) {
   const json = JSON.parse(body);
   let raw;
   if (Array.isArray(json)) raw = json;
@@ -440,6 +440,8 @@ function normalizeModels(body, idField, keepTask) {
   return raw
     .filter((m) => {
       if (Array.isArray(m?.supported_endpoints) && !m.supported_endpoints.includes("/v1/chat/completions")) return false;
+      if (templateKey === "martllm" && !(m?.available === true && m.supports_tools === true &&
+          Array.isArray(m.supported_parameters) && m.supported_parameters.includes("tools"))) return false;
       if (!keepTask) return true;
       const name = (m && m.task && m.task.name) || "";
       return name.toLowerCase() === keepTask.toLowerCase();
@@ -500,12 +502,12 @@ if (cmd === "menu") {
 } else if (cmd === "models") {
   // args: bodyFile idField keepTask modelFilterJson templateKey
   const [bodyFile, idField, keepTask, filterJson, templateKey] = args;
-  let models = normalizeModels(fs.readFileSync(bodyFile, "utf8"), idField || null, keepTask || null);
+  let models = normalizeModels(fs.readFileSync(bodyFile, "utf8"), idField || null, keepTask || null, templateKey);
   const filter = filterJson ? JSON.parse(filterJson) : null;
   if (Array.isArray(filter) && filter.length) {
     const set = new Set(filter);
     const kept = models.filter((m) => set.has(m.id));
-    if (kept.length || templateKey === "hopscotch") models = kept;
+    if (kept.length || templateKey === "hopscotch" || templateKey === "martllm") models = kept;
     else process.stderr.write(
       "note: none of the template's expected models were returned — keeping all " +
       models.length + " model(s) the provider listed.\n");
