@@ -145,6 +145,9 @@ interface ExtensionConfig {
 
 /** Loose shape for a single entry in any /models response. */
 type RawModel = {
+  /** Model type where a catalog mixes them (DropRouter: chat, image, video). */
+  type?: unknown;
+  kind?: unknown;
   id?: string;
   name?: string;
   context_window?: unknown;
@@ -751,6 +754,14 @@ export const TEMPLATES: Record<string, {
     // non-chat models. Each entry carries trustedrouter.supports_chat, which
     // fetchModels uses to keep the chat models.
     keyHint: "Create an API key at https://trustedrouter.com/console/api-keys (docs at https://trustedrouter.com/docs).",
+  },
+  droprouter: {
+    displayName: "DropRouter",
+    baseUrl: "https://droprouter.com/v1",
+    keyless: false,
+    // GET /v1/models is public and also lists image, video and embedding
+    // models. Discovery drops those rows by their type or kind.
+    keyHint: "Create a key at https://droprouter.com/#api-keys (docs at droprouter.com/docs). Prepaid credits.",
   },
   teamorouter: {
     displayName: "TeamoRouter",
@@ -1376,6 +1387,8 @@ export async function fetchModels(
       if (normalizeEndpoint(baseUrl) === TEMPLATES.trustedrouter.baseUrl &&
           !(isRecord(m.trustedrouter) && m.trustedrouter.supports_chat === true &&
             Array.isArray(m.supported_parameters) && m.supported_parameters.includes("tools"))) return false;
+      // DropRouter lists every model type together; keep only chat models.
+      if (m.type === "image" || m.type === "video" || m.kind === "embedding") return false;
       if (keepTask === undefined) return true;
       const taskName = m.task?.name ?? "";
       return taskName.toLowerCase() === keepTask.toLowerCase();
