@@ -287,6 +287,19 @@ describe("scripts/add-provider.sh", () => {
     assert.deepEqual(tpl.modelFilter, TEMPLATES.hopscotch.modelFilter);
   }));
 
+  test("DropRouter installer keeps only chat models", () => withDir((dir) => {
+    const body = path.join(dir, "body.json");
+    fs.writeFileSync(body, JSON.stringify({ data: [
+      { id: "deepseek-v4.1-flash", kind: "text", type: "chat", context_length: 128000 },
+      { id: "image-model", type: "image" },
+      { id: "video-model", type: "video" },
+      { id: "embedding-model", kind: "embedding" },
+    ] }));
+    assert.deepEqual(JSON.parse(run(dir, "models", body, "", "", "")), [
+      { id: "deepseek-v4.1-flash", contextWindow: 128000 },
+    ]);
+  }));
+
   test("models reads Bambooed thinking levels", () => withDir((dir) => {
     const body = path.join(dir, "body.json");
     fs.writeFileSync(body, JSON.stringify({ data: [
@@ -342,6 +355,29 @@ describe("Hopscotch", () => {
     assert.equal(template.modelsUrl, undefined);
     assert.ok(template.modelFilter && template.modelFilter.length > 0);
     for (const id of template.modelFilter) assert.match(id, /^[^/]+\/[^/]+$/);
+  });
+});
+
+describe("DropRouter", () => {
+  const data = [
+    { id: "deepseek-v4.1-flash", kind: "text", type: "chat", context_length: 128000 },
+    { id: "image-model", type: "image" },
+    { id: "video-model", type: "video" },
+    { id: "embedding-model", kind: "embedding" },
+  ];
+
+  test("requires a key and lists only chat models from the mixed catalog", async (t) => {
+    const template = TEMPLATES.droprouter;
+    assert.equal(template.baseUrl, "https://droprouter.com/v1");
+    assert.equal(template.keyless, false);
+    const fetch = t.mock.method(globalThis, "fetch", async (_url: string, _options: RequestInit) =>
+      new Response(JSON.stringify({ object: "list", data })));
+    const models = await fetchModels(template.baseUrl, "fixture-bearer");
+    const [url, options] = fetch.mock.calls[0].arguments;
+    assert.equal(url, "https://droprouter.com/v1/models");
+    assert.ok(options);
+    assert.equal(new Headers(options.headers).get("authorization"), "Bearer fixture-bearer");
+    assert.deepEqual(models.map((m) => [m.id, m.contextWindow]), [["deepseek-v4.1-flash", 128000]]);
   });
 });
 

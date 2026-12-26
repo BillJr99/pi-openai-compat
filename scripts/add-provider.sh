@@ -116,6 +116,14 @@ const BUILTIN = {
       "moonshot-kimi/kimi-k3.1-pro",
     ],
   },
+  droprouter: {
+    displayName: "DropRouter",
+    baseUrl: "https://droprouter.com/v1",
+    keyless: false,
+    // GET /v1/models is public and also lists image, video and embedding
+    // models. Discovery drops those rows by their type or kind.
+    keyHint: "Create a key at https://droprouter.com/#api-keys (docs at droprouter.com/docs). Prepaid credits.",
+  },
   teamorouter: {
     displayName: "TeamoRouter",
     baseUrl: "https://api.teamorouter.com/v1",
@@ -313,6 +321,7 @@ const BUILTIN_AUTH = {
   bambooed: "API key from your account at bambooed.ai (bambooed.ai/llms.txt). Needs a paid plan or prepaid credits",
   atlara: "API key from cloud.atlara.ai (cloud.atlara.ai/docs)",
   hopscotch: "API key from https://platform.hopscotchlabs.ai/keys (docs.hopscotchlabs.ai)",
+  droprouter: "API key from https://droprouter.com/#api-keys (droprouter.com/docs). Prepaid credits",
   teamorouter: "`sk-teamo-...` key from teamorouter.com (teamorouter.com/docs)",
   gmi: "API key from console.gmicloud.ai → Organization Settings → API Keys",
   tokenharbor: "`thk_live_...` Universal Key from tokenharbor.ai/dashboard/api-keys",
@@ -424,6 +433,7 @@ function normalizeModels(body, idField, keepTask) {
   return raw
     .filter((m) => {
       if (Array.isArray(m?.supported_endpoints) && !m.supported_endpoints.includes("/v1/chat/completions")) return false;
+      if (m?.type === "image" || m?.type === "video" || m?.kind === "embedding") return false;
       if (!keepTask) return true;
       const name = (m && m.task && m.task.name) || "";
       return name.toLowerCase() === keepTask.toLowerCase();

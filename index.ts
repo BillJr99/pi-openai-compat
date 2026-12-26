@@ -145,6 +145,9 @@ interface ExtensionConfig {
 
 /** Loose shape for a single entry in any /models response. */
 type RawModel = {
+  /** Model type where a catalog mixes them (DropRouter: chat, image, video). */
+  type?: unknown;
+  kind?: unknown;
   id?: string;
   name?: string;
   context_window?: unknown;
@@ -722,6 +725,14 @@ export const TEMPLATES: Record<string, {
       "anthropic/claude-sonnet-5-5",
       "moonshot-kimi/kimi-k3.1-pro",
     ],
+  },
+  droprouter: {
+    displayName: "DropRouter",
+    baseUrl: "https://droprouter.com/v1",
+    keyless: false,
+    // GET /v1/models is public and also lists image, video and embedding
+    // models. Discovery drops those rows by their type or kind.
+    keyHint: "Create a key at https://droprouter.com/#api-keys (docs at droprouter.com/docs). Prepaid credits.",
   },
   teamorouter: {
     displayName: "TeamoRouter",
@@ -1340,6 +1351,8 @@ export async function fetchModels(
       if (Array.isArray(m.supported_endpoints) && !m.supported_endpoints.includes("/v1/chat/completions")) {
         return false;
       }
+      // DropRouter lists every model type together; keep only chat models.
+      if (m.type === "image" || m.type === "video" || m.kind === "embedding") return false;
       if (keepTask === undefined) return true;
       const taskName = m.task?.name ?? "";
       return taskName.toLowerCase() === keepTask.toLowerCase();
