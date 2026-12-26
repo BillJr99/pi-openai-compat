@@ -171,6 +171,8 @@ type RawModel = {
   input_modalities?: unknown;
   supported_parameters?: unknown;
   supportedParameters?: unknown;
+  // TrustedRouter's own block: {supports_chat, ...}.
+  trustedrouter?: unknown;
   reasoning_efforts?: unknown;
   reasoningEfforts?: unknown;
   thinking_level_map?: unknown;
@@ -722,6 +724,16 @@ export const TEMPLATES: Record<string, {
       "anthropic/claude-sonnet-5-5",
       "moonshot-kimi/kimi-k3.1-pro",
     ],
+  },
+  trustedrouter: {
+    displayName: "TrustedRouter",
+    baseUrl: "https://api.trustedrouter.com/v1",
+    keyless: false,
+    // GET /v1/models answers without a key in the OpenRouter-style
+    // {"data": [...]} shape and also lists embedding, image, video and other
+    // non-chat models. Each entry carries trustedrouter.supports_chat, which
+    // fetchModels uses to keep the chat models.
+    keyHint: "Create an API key at https://trustedrouter.com/console/api-keys (docs at https://trustedrouter.com/docs).",
   },
   teamorouter: {
     displayName: "TeamoRouter",
@@ -1340,6 +1352,9 @@ export async function fetchModels(
       if (Array.isArray(m.supported_endpoints) && !m.supported_endpoints.includes("/v1/chat/completions")) {
         return false;
       }
+      if (normalizeEndpoint(baseUrl) === TEMPLATES.trustedrouter.baseUrl &&
+          !(isRecord(m.trustedrouter) && m.trustedrouter.supports_chat === true &&
+            Array.isArray(m.supported_parameters) && m.supported_parameters.includes("tools"))) return false;
       if (keepTask === undefined) return true;
       const taskName = m.task?.name ?? "";
       return taskName.toLowerCase() === keepTask.toLowerCase();
