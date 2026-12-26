@@ -170,6 +170,8 @@ type RawModel = {
   supported_endpoints?: unknown;
   input_modalities?: unknown;
   supported_parameters?: unknown;
+  available?: unknown;
+  supports_tools?: unknown;
   supportedParameters?: unknown;
   // TrustedRouter's own block: {supports_chat, ...}.
   trustedrouter?: unknown;
@@ -723,6 +725,21 @@ export const TEMPLATES: Record<string, {
       "z-ai/glm-5.3",
       "anthropic/claude-sonnet-5-5",
       "moonshot-kimi/kimi-k3.1-pro",
+    ],
+  },
+  martllm: {
+    displayName: "MartLLM",
+    baseUrl: "https://api.martllm.com/v1",
+    keyless: false,
+    // GET /v1/models lists chat models only (image, video and speech models
+    // sit behind ?type=), each with context_length and
+    // architecture.input_modalities. Ids are maker/model. modelFilter keeps
+    // chat models that handle pi's tool schemas.
+    keyHint: "Get an API key at martllm.com/dashboard/keys (docs at martllm.com/docs). Prepaid credit.",
+    modelFilter: [
+      "deepseek/deepseek-v4-flash",
+      "google/gemini-3.1-flash-lite",
+      "z-ai/glm-5.3",
     ],
   },
   trustedrouter: {
@@ -1352,6 +1369,10 @@ export async function fetchModels(
       if (Array.isArray(m.supported_endpoints) && !m.supported_endpoints.includes("/v1/chat/completions")) {
         return false;
       }
+      if (normalizeEndpoint(baseUrl) === TEMPLATES.martllm.baseUrl &&
+          !(m.available === true && m.supports_tools === true && Array.isArray(m.supported_parameters) &&
+            m.supported_parameters.includes("tools") && typeof m.id === "string" &&
+            TEMPLATES.martllm.modelFilter?.includes(m.id))) return false;
       if (normalizeEndpoint(baseUrl) === TEMPLATES.trustedrouter.baseUrl &&
           !(isRecord(m.trustedrouter) && m.trustedrouter.supports_chat === true &&
             Array.isArray(m.supported_parameters) && m.supported_parameters.includes("tools"))) return false;
