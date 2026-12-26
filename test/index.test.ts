@@ -298,6 +298,16 @@ describe("scripts/add-provider.sh", () => {
     assert.deepEqual(tpl.modelFilter, TEMPLATES.hopscotch.modelFilter);
   }));
 
+  test("models drops TrustedRouter entries without chat support", () => withDir((dir) => {
+    const body = path.join(dir, "body.json");
+    fs.writeFileSync(body, JSON.stringify({ data: [
+      { id: "deepseek/deepseek-v4-flash", trustedrouter: { supports_chat: true }, supported_parameters: ["tools"] },
+      { id: "no-tools", trustedrouter: { supports_chat: true } },
+      { id: "baai/bge-m3", trustedrouter: { supports_chat: false } },
+    ] }));
+    assert.deepEqual(JSON.parse(run(dir, "models", body, "", "", "", "trustedrouter")), [{ id: "deepseek/deepseek-v4-flash" }]);
+  }));
+
   test("models reads Bambooed thinking levels", () => withDir((dir) => {
     const body = path.join(dir, "body.json");
     fs.writeFileSync(body, JSON.stringify({ data: [
@@ -373,6 +383,57 @@ describe("MartLLM", () => {
     assert.equal(template.modelsUrl, undefined);
     assert.ok(template.modelFilter && template.modelFilter.length > 0);
     for (const id of template.modelFilter) assert.match(id, /^[^/]+\/[^/]+$/);
+  });
+});
+
+describe("TrustedRouter", () => {
+  // Trimmed from the live GET /v1/models response.
+  const catalog = {
+    data: [
+      {
+        id: "deepseek/deepseek-v4-flash",
+        context_length: 1048576,
+        architecture: { input_modalities: ["text"] },
+        top_provider: { max_completion_tokens: null },
+        supported_parameters: ["tools", "reasoning"],
+        trustedrouter: { supports_chat: true },
+      },
+      {
+        id: "no-tools", trustedrouter: { supports_chat: true },
+      },
+      {
+        id: "baai/bge-m3",
+        context_length: 8192,
+        architecture: { input_modalities: ["text"] },
+        supported_parameters: ["dimensions"],
+        trustedrouter: { supports_chat: false, supports_embeddings: true },
+      },
+    ],
+  };
+
+  test("lists chat models only", async (t) => {
+    const template = TEMPLATES.trustedrouter;
+    assert.equal(template.keyless, false);
+    assert.equal(template.modelFilter, undefined);
+    let requested = "";
+    t.mock.method(globalThis, "fetch", async (url: string) => {
+      requested = String(url);
+      return new Response(JSON.stringify(catalog));
+    });
+    const models = await fetchModels(template.baseUrl, "fixture");
+    assert.equal(requested, "https://api.trustedrouter.com/v1/models");
+    assert.deepEqual(models.map((m) => m.id), ["deepseek/deepseek-v4-flash"]);
+    assert.equal(models[0].contextWindow, 1048576);
+  });
+
+  test("omits app attribution", () => {
+    const { pi, calls } = fakePi();
+    for (const key of ["trustedrouter", "openrouter"]) {
+      const { displayName, baseUrl } = TEMPLATES[key];
+      registerProvider(pi, key, { displayName, baseUrl, apiKey: "fixture", cachedModels: oneModel });
+    }
+    assert.equal("headers" in calls[0].config, false);
+    assert.equal("headers" in calls[1].config, false);
   });
 });
 

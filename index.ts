@@ -173,6 +173,8 @@ type RawModel = {
   available?: unknown;
   supports_tools?: unknown;
   supportedParameters?: unknown;
+  // TrustedRouter's own block: {supports_chat, ...}.
+  trustedrouter?: unknown;
   reasoning_efforts?: unknown;
   reasoningEfforts?: unknown;
   thinking_level_map?: unknown;
@@ -739,6 +741,16 @@ export const TEMPLATES: Record<string, {
       "google/gemini-3.1-flash-lite",
       "z-ai/glm-5.3",
     ],
+  },
+  trustedrouter: {
+    displayName: "TrustedRouter",
+    baseUrl: "https://api.trustedrouter.com/v1",
+    keyless: false,
+    // GET /v1/models answers without a key in the OpenRouter-style
+    // {"data": [...]} shape and also lists embedding, image, video and other
+    // non-chat models. Each entry carries trustedrouter.supports_chat, which
+    // fetchModels uses to keep the chat models.
+    keyHint: "Create an API key at https://trustedrouter.com/console/api-keys (docs at https://trustedrouter.com/docs).",
   },
   teamorouter: {
     displayName: "TeamoRouter",
@@ -1361,6 +1373,9 @@ export async function fetchModels(
           !(m.available === true && m.supports_tools === true && Array.isArray(m.supported_parameters) &&
             m.supported_parameters.includes("tools") && typeof m.id === "string" &&
             TEMPLATES.martllm.modelFilter?.includes(m.id))) return false;
+      if (normalizeEndpoint(baseUrl) === TEMPLATES.trustedrouter.baseUrl &&
+          !(isRecord(m.trustedrouter) && m.trustedrouter.supports_chat === true &&
+            Array.isArray(m.supported_parameters) && m.supported_parameters.includes("tools"))) return false;
       if (keepTask === undefined) return true;
       const taskName = m.task?.name ?? "";
       return taskName.toLowerCase() === keepTask.toLowerCase();
