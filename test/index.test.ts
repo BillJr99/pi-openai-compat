@@ -290,10 +290,11 @@ describe("scripts/add-provider.sh", () => {
   test("models drops TrustedRouter entries without chat support", () => withDir((dir) => {
     const body = path.join(dir, "body.json");
     fs.writeFileSync(body, JSON.stringify({ data: [
-      { id: "deepseek/deepseek-v4-flash", trustedrouter: { supports_chat: true } },
+      { id: "deepseek/deepseek-v4-flash", trustedrouter: { supports_chat: true }, supported_parameters: ["tools"] },
+      { id: "no-tools", trustedrouter: { supports_chat: true } },
       { id: "baai/bge-m3", trustedrouter: { supports_chat: false } },
     ] }));
-    assert.deepEqual(JSON.parse(run(dir, "models", body, "", "")), [{ id: "deepseek/deepseek-v4-flash" }]);
+    assert.deepEqual(JSON.parse(run(dir, "models", body, "", "", "", "trustedrouter")), [{ id: "deepseek/deepseek-v4-flash" }]);
   }));
 
   test("models reads Bambooed thinking levels", () => withDir((dir) => {
@@ -367,6 +368,9 @@ describe("TrustedRouter", () => {
         trustedrouter: { supports_chat: true },
       },
       {
+        id: "no-tools", trustedrouter: { supports_chat: true },
+      },
+      {
         id: "baai/bge-m3",
         context_length: 8192,
         architecture: { input_modalities: ["text"] },
@@ -391,13 +395,13 @@ describe("TrustedRouter", () => {
     assert.equal(models[0].contextWindow, 1048576);
   });
 
-  test("sends the app title to TrustedRouter only", () => {
+  test("omits app attribution", () => {
     const { pi, calls } = fakePi();
     for (const key of ["trustedrouter", "openrouter"]) {
       const { displayName, baseUrl } = TEMPLATES[key];
       registerProvider(pi, key, { displayName, baseUrl, apiKey: "fixture", cachedModels: oneModel });
     }
-    assert.deepEqual(calls[0].config.headers, { "X-Title": "pi-openai-compat" });
+    assert.equal("headers" in calls[0].config, false);
     assert.equal("headers" in calls[1].config, false);
   });
 });
