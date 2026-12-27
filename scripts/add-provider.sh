@@ -141,6 +141,14 @@ const BUILTIN = {
     // normalizeModels uses to keep the chat models.
     keyHint: "Create an API key at https://trustedrouter.com/console/api-keys (docs at https://trustedrouter.com/docs).",
   },
+  droprouter: {
+    displayName: "DropRouter",
+    baseUrl: "https://droprouter.com/v1",
+    keyless: false,
+    // GET /v1/models is public and also lists image, video and embedding
+    // models. Require live chat with tools on the OpenAI endpoint.
+    keyHint: "Create a key at https://droprouter.com/#api-keys (docs at droprouter.com/docs). Prepaid credits.",
+  },
   teamorouter: {
     displayName: "TeamoRouter",
     baseUrl: "https://api.teamorouter.com/v1",
@@ -340,6 +348,7 @@ const BUILTIN_AUTH = {
   hopscotch: "API key from https://platform.hopscotchlabs.ai/keys (docs.hopscotchlabs.ai)",
   martllm: "API key from martllm.com/dashboard/keys (martllm.com/docs). Prepaid credit",
   trustedrouter: "API key from https://trustedrouter.com/console/api-keys",
+  droprouter: "API key from https://droprouter.com/#api-keys (droprouter.com/docs). Prepaid credits",
   teamorouter: "`sk-teamo-...` key from teamorouter.com (teamorouter.com/docs)",
   gmi: "API key from console.gmicloud.ai → Organization Settings → API Keys",
   tokenharbor: "`thk_live_...` Universal Key from tokenharbor.ai/dashboard/api-keys",
@@ -455,6 +464,8 @@ function normalizeModels(body, idField, keepTask, templateKey) {
           Array.isArray(m.supported_parameters) && m.supported_parameters.includes("tools"))) return false;
       if (templateKey === "trustedrouter" && !(m?.trustedrouter?.supports_chat === true &&
           Array.isArray(m.supported_parameters) && m.supported_parameters.includes("tools"))) return false;
+      if (templateKey === "droprouter") return m?.type === "chat" && m.status === "live" &&
+          m.capabilities?.endpoints?.["/v1/chat/completions"]?.tools === true;
       if (!keepTask) return true;
       const name = (m && m.task && m.task.name) || "";
       return name.toLowerCase() === keepTask.toLowerCase();

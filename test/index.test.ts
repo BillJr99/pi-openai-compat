@@ -219,6 +219,18 @@ describe("providers shared with llmproxy", () => {
   }
 });
 
+const dropChat = { type: "chat", status: "live", capabilities: { endpoints: { "/v1/chat/completions": { tools: true } } } };
+const dropRows = [
+  { ...dropChat, id: "deepseek-v4.1-flash", context_length: 128000 },
+  { ...dropChat, id: "offline", status: "offline" },
+  { ...dropChat, id: "audio", type: "audio" },
+  { ...dropChat, id: "missing", capabilities: {} },
+  { ...dropChat, id: "no-tools", capabilities: { endpoints: { "/v1/chat/completions": { tools: false } } } },
+  { id: "image-model", type: "image" },
+  { id: "video-model", type: "video" },
+  { id: "embedding-model", kind: "embedding" },
+];
+
 describe("scripts/add-provider.sh", () => {
   const script = path.resolve("scripts", "add-provider.sh"); // npm test runs from the repo root
   const helperSource = fs.readFileSync(script, "utf8").split("<<'NODE_EOF'\n")[1].split("\nNODE_EOF\n")[0];
@@ -306,6 +318,15 @@ describe("scripts/add-provider.sh", () => {
       { id: "baai/bge-m3", trustedrouter: { supports_chat: false } },
     ] }));
     assert.deepEqual(JSON.parse(run(dir, "models", body, "", "", "", "trustedrouter")), [{ id: "deepseek/deepseek-v4-flash" }]);
+  }));
+
+  test("DropRouter installer keeps only chat models", () => withDir((dir) => {
+    const body = path.join(dir, "body.json");
+    fs.writeFileSync(body, JSON.stringify({ data: dropRows }));
+    assert.deepEqual(JSON.parse(run(dir, "models", body, "", "", "")).length, dropRows.length);
+    assert.deepEqual(JSON.parse(run(dir, "models", body, "", "", "", "droprouter")), [
+      { id: "deepseek-v4.1-flash", contextWindow: 128000 },
+    ]);
   }));
 
   test("models reads Bambooed thinking levels", () => withDir((dir) => {
@@ -434,6 +455,25 @@ describe("TrustedRouter", () => {
     }
     assert.equal("headers" in calls[0].config, false);
     assert.equal("headers" in calls[1].config, false);
+  });
+});
+
+describe("DropRouter", () => {
+  const data = dropRows;
+
+  test("requires a key and lists only chat models from the mixed catalog", async (t) => {
+    const template = TEMPLATES.droprouter;
+    assert.equal(template.baseUrl, "https://droprouter.com/v1");
+    assert.equal(template.keyless, false);
+    const fetch = t.mock.method(globalThis, "fetch", async (_url: string, _options: RequestInit) =>
+      new Response(JSON.stringify({ object: "list", data })));
+    const models = await fetchModels(template.baseUrl, "fixture-bearer");
+    const [url, options] = fetch.mock.calls[0].arguments;
+    assert.equal(url, "https://droprouter.com/v1/models");
+    assert.ok(options);
+    assert.equal(new Headers(options.headers).get("authorization"), "Bearer fixture-bearer");
+    assert.deepEqual(models.map((m) => [m.id, m.contextWindow]), [["deepseek-v4.1-flash", 128000]]);
+    assert.equal((await fetchModels("https://other.example/v1", null)).length, data.length);
   });
 });
 
