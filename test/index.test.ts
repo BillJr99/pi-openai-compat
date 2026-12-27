@@ -219,6 +219,18 @@ describe("providers shared with llmproxy", () => {
   }
 });
 
+const dropChat = { type: "chat", status: "live", capabilities: { endpoints: { "/v1/chat/completions": { tools: true } } } };
+const dropRows = [
+  { ...dropChat, id: "deepseek-v4.1-flash", context_length: 128000 },
+  { ...dropChat, id: "offline", status: "offline" },
+  { ...dropChat, id: "audio", type: "audio" },
+  { ...dropChat, id: "missing", capabilities: {} },
+  { ...dropChat, id: "no-tools", capabilities: { endpoints: { "/v1/chat/completions": { tools: false } } } },
+  { id: "image-model", type: "image" },
+  { id: "video-model", type: "video" },
+  { id: "embedding-model", kind: "embedding" },
+];
+
 describe("scripts/add-provider.sh", () => {
   const script = path.resolve("scripts", "add-provider.sh"); // npm test runs from the repo root
   const helperSource = fs.readFileSync(script, "utf8").split("<<'NODE_EOF'\n")[1].split("\nNODE_EOF\n")[0];
@@ -310,13 +322,9 @@ describe("scripts/add-provider.sh", () => {
 
   test("DropRouter installer keeps only chat models", () => withDir((dir) => {
     const body = path.join(dir, "body.json");
-    fs.writeFileSync(body, JSON.stringify({ data: [
-      { id: "deepseek-v4.1-flash", kind: "text", type: "chat", context_length: 128000 },
-      { id: "image-model", type: "image" },
-      { id: "video-model", type: "video" },
-      { id: "embedding-model", kind: "embedding" },
-    ] }));
-    assert.deepEqual(JSON.parse(run(dir, "models", body, "", "", "")), [
+    fs.writeFileSync(body, JSON.stringify({ data: dropRows }));
+    assert.deepEqual(JSON.parse(run(dir, "models", body, "", "", "")).length, dropRows.length);
+    assert.deepEqual(JSON.parse(run(dir, "models", body, "", "", "", "droprouter")), [
       { id: "deepseek-v4.1-flash", contextWindow: 128000 },
     ]);
   }));
@@ -451,12 +459,7 @@ describe("TrustedRouter", () => {
 });
 
 describe("DropRouter", () => {
-  const data = [
-    { id: "deepseek-v4.1-flash", kind: "text", type: "chat", context_length: 128000 },
-    { id: "image-model", type: "image" },
-    { id: "video-model", type: "video" },
-    { id: "embedding-model", kind: "embedding" },
-  ];
+  const data = dropRows;
 
   test("requires a key and lists only chat models from the mixed catalog", async (t) => {
     const template = TEMPLATES.droprouter;
@@ -470,6 +473,7 @@ describe("DropRouter", () => {
     assert.ok(options);
     assert.equal(new Headers(options.headers).get("authorization"), "Bearer fixture-bearer");
     assert.deepEqual(models.map((m) => [m.id, m.contextWindow]), [["deepseek-v4.1-flash", 128000]]);
+    assert.equal((await fetchModels("https://other.example/v1", null)).length, data.length);
   });
 });
 

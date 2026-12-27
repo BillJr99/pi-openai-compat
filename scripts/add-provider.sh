@@ -146,7 +146,7 @@ const BUILTIN = {
     baseUrl: "https://droprouter.com/v1",
     keyless: false,
     // GET /v1/models is public and also lists image, video and embedding
-    // models. Discovery drops those rows by their type or kind.
+    // models. Require live chat with tools on the OpenAI endpoint.
     keyHint: "Create a key at https://droprouter.com/#api-keys (docs at droprouter.com/docs). Prepaid credits.",
   },
   teamorouter: {
@@ -464,7 +464,8 @@ function normalizeModels(body, idField, keepTask, templateKey) {
           Array.isArray(m.supported_parameters) && m.supported_parameters.includes("tools"))) return false;
       if (templateKey === "trustedrouter" && !(m?.trustedrouter?.supports_chat === true &&
           Array.isArray(m.supported_parameters) && m.supported_parameters.includes("tools"))) return false;
-      if (m?.type === "image" || m?.type === "video" || m?.kind === "embedding") return false;
+      if (templateKey === "droprouter") return m?.type === "chat" && m.status === "live" &&
+          m.capabilities?.endpoints?.["/v1/chat/completions"]?.tools === true;
       if (!keepTask) return true;
       const name = (m && m.task && m.task.name) || "";
       return name.toLowerCase() === keepTask.toLowerCase();

@@ -147,7 +147,7 @@ interface ExtensionConfig {
 type RawModel = {
   /** Model type where a catalog mixes them (DropRouter: chat, image, video). */
   type?: unknown;
-  kind?: unknown;
+  status?: unknown;
   id?: string;
   name?: string;
   context_window?: unknown;
@@ -760,7 +760,7 @@ export const TEMPLATES: Record<string, {
     baseUrl: "https://droprouter.com/v1",
     keyless: false,
     // GET /v1/models is public and also lists image, video and embedding
-    // models. Discovery drops those rows by their type or kind.
+    // models. Require live chat with tools on the OpenAI endpoint.
     keyHint: "Create a key at https://droprouter.com/#api-keys (docs at droprouter.com/docs). Prepaid credits.",
   },
   teamorouter: {
@@ -1387,8 +1387,11 @@ export async function fetchModels(
       if (normalizeEndpoint(baseUrl) === TEMPLATES.trustedrouter.baseUrl &&
           !(isRecord(m.trustedrouter) && m.trustedrouter.supports_chat === true &&
             Array.isArray(m.supported_parameters) && m.supported_parameters.includes("tools"))) return false;
-      // DropRouter lists every model type together; keep only chat models.
-      if (m.type === "image" || m.type === "video" || m.kind === "embedding") return false;
+      if (normalizeEndpoint(baseUrl) === TEMPLATES.droprouter.baseUrl) {
+        const endpoints = isRecord(m.capabilities) && m.capabilities.endpoints;
+        const chat = isRecord(endpoints) && endpoints["/v1/chat/completions"];
+        return m.type === "chat" && m.status === "live" && isRecord(chat) && chat.tools === true;
+      }
       if (keepTask === undefined) return true;
       const taskName = m.task?.name ?? "";
       return taskName.toLowerCase() === keepTask.toLowerCase();
