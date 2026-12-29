@@ -1385,7 +1385,8 @@ export async function fetchModels(
             m.supported_parameters.includes("tools") && typeof m.id === "string" &&
             TEMPLATES.martllm.modelFilter?.includes(m.id))) return false;
       if (normalizeEndpoint(baseUrl) === TEMPLATES.trustedrouter.baseUrl &&
-          !(isRecord(m.trustedrouter) && m.trustedrouter.supports_chat === true &&
+          !(typeof m.id === "string" && !m.id.startsWith("trustedrouter/") &&
+            isRecord(m.trustedrouter) && m.trustedrouter.supports_chat === true &&
             Array.isArray(m.supported_parameters) && m.supported_parameters.includes("tools"))) return false;
       if (normalizeEndpoint(baseUrl) === TEMPLATES.droprouter.baseUrl) {
         const endpoints = isRecord(m.capabilities) && m.capabilities.endpoints;
