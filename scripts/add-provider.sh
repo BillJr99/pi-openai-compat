@@ -531,11 +531,7 @@ if (cmd === "menu") {
   const filter = filterJson ? JSON.parse(filterJson) : null;
   if (Array.isArray(filter) && filter.length) {
     const set = new Set(filter);
-    const kept = models.filter((m) => set.has(m.id));
-    if (kept.length || templateKey === "hopscotch" || templateKey === "martllm") models = kept;
-    else process.stderr.write(
-      "note: none of the template's expected models were returned — keeping all " +
-      models.length + " model(s) the provider listed.\n");
+    models = models.filter((m) => set.has(m.id));
   }
   process.stdout.write(JSON.stringify(models));
 
@@ -884,8 +880,8 @@ if [ "$MODEL_COUNT" = "0" ] && { [ "$HTTP_CODE" = "401" ] || [ "$HTTP_CODE" = "4
 fi
 
 if [ "$MODEL_COUNT" = "0" ]; then
-  if [ "$TPL_KEY" = "hopscotch" ]; then
-    echo "  No supported Hopscotch chat models found. Nothing was saved."
+  if [ -n "$MODEL_FILTER" ]; then
+    echo "  No supported $DISPLAY_NAME chat models found. Nothing was saved."
     exit 1
   fi
   if [ -n "$FALLBACK_MODELS" ]; then

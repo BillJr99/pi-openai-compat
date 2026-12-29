@@ -1311,6 +1311,10 @@ function isCloudflareCatalog(baseUrl: string): boolean {
   }
 }
 
+function pinnedModels(endpoint: string): string[] | undefined {
+  return Object.values(TEMPLATES).find(t => t.modelFilter?.length && t.baseUrl === endpoint)?.modelFilter;
+}
+
 export async function fetchModels(
   baseUrl: string,
   apiKey: string | null,
@@ -1378,7 +1382,8 @@ export async function fetchModels(
 
   const cloudflare = isCloudflareCatalog(baseUrl);
   // Refresh and startup also use this path, without the login template.
-  const hopscotch = baseUrl.replace(/\/+$/, "") === TEMPLATES.hopscotch.baseUrl;
+  const endpoint = normalizeEndpoint(baseUrl);
+  const pinned = pinnedModels(endpoint);
   return raw
     .filter((m) => {
       // Some catalogs (Cheaper Inference, NVIDIA) publish each model's endpoints.
@@ -1386,15 +1391,14 @@ export async function fetchModels(
       if (Array.isArray(m.supported_endpoints) && !m.supported_endpoints.includes("/v1/chat/completions")) {
         return false;
       }
-      if (normalizeEndpoint(baseUrl) === TEMPLATES.martllm.baseUrl &&
+      if (endpoint === TEMPLATES.martllm.baseUrl &&
           !(m.available === true && m.supports_tools === true && Array.isArray(m.supported_parameters) &&
-            m.supported_parameters.includes("tools") && typeof m.id === "string" &&
-            TEMPLATES.martllm.modelFilter?.includes(m.id))) return false;
-      if (normalizeEndpoint(baseUrl) === TEMPLATES.trustedrouter.baseUrl &&
+            m.supported_parameters.includes("tools") && typeof m.id === "string")) return false;
+      if (endpoint === TEMPLATES.trustedrouter.baseUrl &&
           !(typeof m.id === "string" && !m.id.startsWith("trustedrouter/") &&
             isRecord(m.trustedrouter) && m.trustedrouter.supports_chat === true &&
             Array.isArray(m.supported_parameters) && m.supported_parameters.includes("tools"))) return false;
-      if (normalizeEndpoint(baseUrl) === TEMPLATES.droprouter.baseUrl) {
+      if (endpoint === TEMPLATES.droprouter.baseUrl) {
         const endpoints = isRecord(m.capabilities) && m.capabilities.endpoints;
         const chat = isRecord(endpoints) && endpoints["/v1/chat/completions"];
         return m.type === "chat" && m.status === "live" && isRecord(chat) && chat.tools === true;
@@ -1435,7 +1439,7 @@ export async function fetchModels(
             : undefined),
       };
     })
-    .filter((m) => !hopscotch || TEMPLATES.hopscotch.modelFilter?.includes(m.id))
+    .filter((m) => !pinned || pinned.includes(m.id))
     .filter((m) => Boolean(m.id) && !(cloudflare && RETIRED_WORKERS_AI_MODELS.has(m.id)))
     .sort((a, b) => a.id.localeCompare(b.id));
 }
@@ -1835,6 +1839,9 @@ export function buildProviderModels(
   compatBaseUrl?: string,
   caching?: ResolvedPromptCaching,
 ) {
+  // Old caches may contain unfiltered models from a previous refresh.
+  const pinned = pinnedModels(normalizeEndpoint(compatBaseUrl));
+  if (pinned) models = models.filter(m => pinned.includes(m.id));
   const directLongCat = normalizeEndpoint(compatBaseUrl) === TEMPLATES.longcat.baseUrl;
   const bambooed = normalizeEndpoint(compatBaseUrl) === TEMPLATES.bambooed.baseUrl;
   return models.map((m) => {
@@ -2523,9 +2530,11 @@ export default async function (pi: ExtensionAPI) {
           return;
         }
       }
+      const allowed = tpl.modelFilter;
+      if (allowed?.length) models = models.filter(m => allowed.includes(m.id));
       if (!models.length) {
-        if (key === "hopscotch") {
-          ctx.ui.notify("No supported Hopscotch chat models found. Nothing was saved.", "error");
+        if (allowed?.length) {
+          ctx.ui.notify(`No supported ${tpl.displayName} chat models found. Nothing was saved.`, "error");
           return;
         }
         // An empty catalog is not a failure: local runners (Docker Model
@@ -2548,20 +2557,6 @@ export default async function (pi: ExtensionAPI) {
           "warning"
         );
         return;
-      }
-
-      // Apply model filter if the template defines one (keeps only free/known models).
-      if (tpl.modelFilter && tpl.modelFilter.length > 0) {
-        const filterSet = new Set(tpl.modelFilter);
-        const filtered = models.filter((m) => filterSet.has(m.id));
-        if (filtered.length > 0) {
-          models = filtered;
-        } else {
-          ctx.ui.notify(
-            `None of the expected free models were found — registering all ${models.length} model(s) returned by the provider. The provider may have renamed their models.`,
-            "warning"
-          );
-        }
       }
 
       // Step 5 — save to config and register with pi.

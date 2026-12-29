@@ -311,6 +311,17 @@ describe("scripts/add-provider.sh", () => {
     assert.deepEqual(list(), [{id: filter[0]}]);
   }));
 
+  test("pinned templates reject an entirely unsupported catalog, including old caches", () => withDir((dir) => {
+    const body = path.join(dir, "body.json");
+    const data = [{ id: "unsupported-model" }];
+    fs.writeFileSync(body, JSON.stringify({ data }));
+    for (const [key, tpl] of Object.entries(TEMPLATES)) {
+      if (!tpl.modelFilter?.length) continue;
+      assert.deepEqual(JSON.parse(run(dir, "models", body, "", "", JSON.stringify(tpl.modelFilter), key)), []);
+      assert.deepEqual(buildProviderModels(data, [], tpl.baseUrl), []);
+    }
+  }));
+
   test("Hopscotch installer never falls back to the mixed catalog", () => withDir((dir) => {
     const body = path.join(dir, "body.json");
     const index = path.join(dir, "index.ts");
@@ -401,6 +412,28 @@ describe("Hopscotch", () => {
     assert.equal(template.modelsUrl, undefined);
     assert.ok(template.modelFilter && template.modelFilter.length > 0);
     for (const id of template.modelFilter) assert.match(id, /^[^/]+\/[^/]+$/);
+  });
+});
+
+describe("Meta Muse", () => {
+  test("discovery and refresh keep only the pinned chat models", async (t) => {
+    const data = [{ id: "muse-image-1.0" }, { id: "muse-wonder-1.0" }];
+    t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({ data })));
+    const url = TEMPLATES.meta_muse.baseUrl;
+    assert.deepEqual((await fetchModels(url, "fixture")).map(m => m.id), ["muse-wonder-1.0"]);
+    assert.equal((await fetchModels("https://example.test/v1", null)).length, 2);
+  });
+});
+
+describe("Lunomi", () => {
+  test("discovery and refresh keep only the four pinned chat ids", async (t) => {
+    const data = [{ id: "other/model" }, { id: "deepseek-v4.1-flash-uncensored" }];
+    t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({ data })));
+    const url = TEMPLATES.lunomi.baseUrl;
+    assert.deepEqual(
+      (await fetchModels(url + "/", "fixture")).map(m => m.id),
+      ["deepseek-v4.1-flash-uncensored"]);
+    assert.equal((await fetchModels("https://example.test/v1", null)).length, 2);
   });
 });
 

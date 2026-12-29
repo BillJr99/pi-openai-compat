@@ -18,7 +18,8 @@ they accept no liability for charges, losses or damages arising from its use.
 
 Labels such as “free” are inferred from third-party sources and may be out of
 date. Check your provider’s pricing, limits and account terms before sending
-requests. Even a model labeled “free” can incur charges.
+requests. Even a model labeled “free” can incur charges. The extension reports
+zero as a placeholder for model costs. A zero in Pi is not a billing estimate.
 
 ## Quick start
 
@@ -245,6 +246,11 @@ After login, the provider's models appear in pi's `/model` command and
 second provider — all providers are active simultaneously.
 
 ### `/compat-refresh`
+
+Discovery during refresh and startup uses the same pinned model lists as
+login for Meta Muse, Lunomi, Hopscotch and MartLLM. This keeps non-chat
+models and unsupported model IDs out of the picker, including in old caches.
+If a pinned list has no matches, setup stops without saving the provider.
 
 Re-fetches the model list for an already-registered provider, reusing the
 saved base URL, API key, and discovery settings — no need to re-enter URLs,
