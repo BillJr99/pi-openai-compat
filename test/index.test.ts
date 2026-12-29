@@ -404,6 +404,28 @@ describe("Hopscotch", () => {
   });
 });
 
+describe("Meta Muse", () => {
+  test("discovery and refresh keep only the pinned chat models", async (t) => {
+    const data = [{ id: "muse-image-1.0" }, { id: "muse-wonder-1.0" }];
+    t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({ data })));
+    const url = TEMPLATES.meta_muse.baseUrl;
+    assert.deepEqual((await fetchModels(url, "fixture")).map(m => m.id), ["muse-wonder-1.0"]);
+    assert.equal((await fetchModels("https://example.test/v1", null)).length, 2);
+  });
+});
+
+describe("Lunomi", () => {
+  test("discovery and refresh keep only the four pinned chat ids", async (t) => {
+    const data = [{ id: "other/model" }, { id: "deepseek-v4.1-flash-uncensored" }];
+    t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({ data })));
+    const url = TEMPLATES.lunomi.baseUrl;
+    assert.deepEqual(
+      (await fetchModels(url + "/", "fixture")).map(m => m.id),
+      ["deepseek-v4.1-flash-uncensored"]);
+    assert.equal((await fetchModels("https://example.test/v1", null)).length, 2);
+  });
+});
+
 describe("MartLLM", () => {
   test("refresh and startup require available pinned models with tools", async (t) => {
     const tpl = TEMPLATES.martllm;

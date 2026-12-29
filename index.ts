@@ -1378,7 +1378,8 @@ export async function fetchModels(
 
   const cloudflare = isCloudflareCatalog(baseUrl);
   // Refresh and startup also use this path, without the login template.
-  const hopscotch = baseUrl.replace(/\/+$/, "") === TEMPLATES.hopscotch.baseUrl;
+  const endpoint = normalizeEndpoint(baseUrl);
+  const pinned = Object.values(TEMPLATES).find(t => t.modelFilter?.length && t.baseUrl === endpoint)?.modelFilter;
   return raw
     .filter((m) => {
       // Some catalogs (Cheaper Inference, NVIDIA) publish each model's endpoints.
@@ -1386,15 +1387,14 @@ export async function fetchModels(
       if (Array.isArray(m.supported_endpoints) && !m.supported_endpoints.includes("/v1/chat/completions")) {
         return false;
       }
-      if (normalizeEndpoint(baseUrl) === TEMPLATES.martllm.baseUrl &&
+      if (endpoint === TEMPLATES.martllm.baseUrl &&
           !(m.available === true && m.supports_tools === true && Array.isArray(m.supported_parameters) &&
-            m.supported_parameters.includes("tools") && typeof m.id === "string" &&
-            TEMPLATES.martllm.modelFilter?.includes(m.id))) return false;
-      if (normalizeEndpoint(baseUrl) === TEMPLATES.trustedrouter.baseUrl &&
+            m.supported_parameters.includes("tools") && typeof m.id === "string")) return false;
+      if (endpoint === TEMPLATES.trustedrouter.baseUrl &&
           !(typeof m.id === "string" && !m.id.startsWith("trustedrouter/") &&
             isRecord(m.trustedrouter) && m.trustedrouter.supports_chat === true &&
             Array.isArray(m.supported_parameters) && m.supported_parameters.includes("tools"))) return false;
-      if (normalizeEndpoint(baseUrl) === TEMPLATES.droprouter.baseUrl) {
+      if (endpoint === TEMPLATES.droprouter.baseUrl) {
         const endpoints = isRecord(m.capabilities) && m.capabilities.endpoints;
         const chat = isRecord(endpoints) && endpoints["/v1/chat/completions"];
         return m.type === "chat" && m.status === "live" && isRecord(chat) && chat.tools === true;
@@ -1435,7 +1435,7 @@ export async function fetchModels(
             : undefined),
       };
     })
-    .filter((m) => !hopscotch || TEMPLATES.hopscotch.modelFilter?.includes(m.id))
+    .filter((m) => !pinned || pinned.includes(m.id))
     .filter((m) => Boolean(m.id) && !(cloudflare && RETIRED_WORKERS_AI_MODELS.has(m.id)))
     .sort((a, b) => a.id.localeCompare(b.id));
 }
