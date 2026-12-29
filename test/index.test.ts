@@ -26,7 +26,6 @@ import {
   KEYLESS_PLACEHOLDER,
   MAX_CONTEXT_WINDOW,
   MAX_OUTPUT_TOKENS,
-  MAX_ERROR_BODY,
   CONFIG_FILE_MODE,
   buildProviderModels,
   catalogHeaders,
@@ -1254,38 +1253,36 @@ describe("reasoning capabilities are discovered instead of silently disabled", (
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-describe("Finding 7 — upstream error bodies are truncated", () => {
-  test("a huge error body is capped before it reaches the UI", async (t) => {
-    const original = globalThis.fetch;
-    globalThis.fetch = (async () => ({
-      ok: false,
-      status: 401,
-      text: async () => "S".repeat(50_000),
-    })) as any;
-    t.after(() => { globalThis.fetch = original; });
-
-    await assert.rejects(
-      () => fetchModels("https://x.example/v1", "sk-test"),
-      (err: Error) => {
-        assert.ok(err.message.length < MAX_ERROR_BODY + 200, "error message must stay bounded");
-        assert.ok(err.message.includes("truncated"));
-        assert.ok(err.message.includes("401"));
-        return true;
-      },
-    );
+describe("catalog request limits", () => {
+  test("errors keep status but omit reflected credentials and URL parameters", async (t) => {
+    for (const status of [401, 403, 404, 429, 503]) {
+      let calls = 0;
+      t.mock.method(globalThis, "fetch", async () => {
+        calls++;
+        return new Response("fixture-value".repeat(5000), { status, headers: { "retry-after": "60" } });
+      });
+      await assert.rejects(fetchModels("https://x.example/v1?key=fixture-query", "fixture-value"),
+        (err: Error) => err.message.includes(String(status)) && !err.message.includes("fixture"));
+      assert.equal(calls, 1);
+      t.mock.restoreAll();
+    }
   });
 
-  test("a short error body is preserved verbatim for diagnosis", async (t) => {
-    const original = globalThis.fetch;
-    globalThis.fetch = (async () => ({
-      ok: false, status: 404, text: async () => "no such route",
-    })) as any;
-    t.after(() => { globalThis.fetch = original; });
+  test("a temporary gateway failure gets one retry within the same deadline", async (t) => {
+    const signals: AbortSignal[] = [];
+    t.mock.method(globalThis, "fetch", async (_url: string, options: RequestInit) => {
+      signals.push(options.signal!);
+      return signals.length === 1 ? new Response("", { status: 502 }) : Response.json([]);
+    });
+    assert.deepEqual(await fetchModels("https://x.example/v1", null), []);
+    assert.equal(signals.length, 2);
+    assert.ok(signals[0] instanceof AbortSignal);
+    assert.equal(signals[0], signals[1]);
+  });
 
-    await assert.rejects(
-      () => fetchModels("https://x.example/v1", null),
-      /404.*no such route/s,
-    );
+  test("invalid JSON cannot echo response fragments", async (t) => {
+    t.mock.method(globalThis, "fetch", async () => new Response("fixture-private"));
+    await assert.rejects(fetchModels("https://x.example/v1", null), /^Error: Invalid model catalog JSON[.]$/);
   });
 });
 
