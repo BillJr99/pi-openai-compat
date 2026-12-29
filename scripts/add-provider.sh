@@ -462,7 +462,8 @@ function normalizeModels(body, idField, keepTask, templateKey) {
       if (Array.isArray(m?.supported_endpoints) && !m.supported_endpoints.includes("/v1/chat/completions")) return false;
       if (templateKey === "martllm" && !(m?.available === true && m.supports_tools === true &&
           Array.isArray(m.supported_parameters) && m.supported_parameters.includes("tools"))) return false;
-      if (templateKey === "trustedrouter" && !(m?.trustedrouter?.supports_chat === true &&
+      if (templateKey === "trustedrouter" && !(typeof m?.id === "string" &&
+          !m.id.startsWith("trustedrouter/") && m.trustedrouter?.supports_chat === true &&
           Array.isArray(m.supported_parameters) && m.supported_parameters.includes("tools"))) return false;
       if (templateKey === "droprouter") return m?.type === "chat" && m.status === "live" &&
           m.capabilities?.endpoints?.["/v1/chat/completions"]?.tools === true;

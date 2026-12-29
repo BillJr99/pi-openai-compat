@@ -10,6 +10,16 @@ appear together in `/model` under their own provider label.
 
 ---
 
+## Disclaimer
+
+Use this extension at your own risk. The authors and contributors provide it
+as is, without express or implied warranties. To the extent permitted by law,
+they accept no liability for charges, losses or damages arising from its use.
+
+Labels such as “free” are inferred from third-party sources and may be out of
+date. Check your provider’s pricing, limits and account terms before sending
+requests. Even a model labeled “free” can incur charges.
+
 ## Quick start
 
 ```bash
@@ -75,7 +85,7 @@ If pi is already running when you install, type `/reload` first.
 | **Atlara** | `https://api.atlara.ai/v1` | API key from cloud.atlara.ai (cloud.atlara.ai/docs). The template lists chat models from the authenticated `/v1/models?type=chat` catalog. |
 | **Hopscotch** | `https://api.hopscotchlabs.ai/v1` | API key from https://platform.hopscotchlabs.ai/keys (docs.hopscotchlabs.ai). Paid API. Discovery and refresh accept only `z-ai/glm-5.3`, `anthropic/claude-sonnet-5-5` and `moonshot-kimi/kimi-k3.1-pro`. No match leaves existing settings intact. |
 | **MartLLM** | `https://api.martllm.com/v1` | API key from [martllm.com](https://martllm.com/dashboard/keys). Prepaid credit. Discovery requires availability and tool support and is limited to `deepseek/deepseek-v4-flash`, `google/gemini-3.1-flash-lite` and `z-ai/glm-5.3`. |
-| **TrustedRouter** | `https://api.trustedrouter.com/v1` | [API key](https://trustedrouter.com/console/api-keys) ([docs](https://trustedrouter.com/docs)). Paid API. Discovery requires explicit chat and tool support. Eligible accounts may get starter credit; do not assume free usage. |
+| **TrustedRouter** | `https://api.trustedrouter.com/v1` | [API key](https://trustedrouter.com/console/api-keys) ([docs](https://trustedrouter.com/docs)). Paid API. Discovery excludes automatic routing aliases under `trustedrouter/` and requires explicit chat and tool support. Eligible accounts may get starter credit; do not assume free usage. |
 | **DropRouter** | `https://droprouter.com/v1` | API key from https://droprouter.com/#api-keys (droprouter.com/docs). Prepaid credits. Lists live chat models advertising tools on `/v1/chat/completions`. Requests pass through third-party suppliers. Trial credit is not a recurring free tier. |
 | **TeamoRouter** | `https://api.teamorouter.com/v1` | `sk-teamo-...` key from teamorouter.com (teamorouter.com/docs) |
 | **GMI Cloud** | `https://api.gmi-serving.com/v1` | API key from console.gmicloud.ai → Organization Settings → API Keys |

@@ -310,10 +310,11 @@ describe("scripts/add-provider.sh", () => {
     assert.deepEqual(tpl.modelFilter, TEMPLATES.hopscotch.modelFilter);
   }));
 
-  test("models drops TrustedRouter entries without chat support", () => withDir((dir) => {
+  test("models drops TrustedRouter aliases and entries without chat or tools", () => withDir((dir) => {
     const body = path.join(dir, "body.json");
     fs.writeFileSync(body, JSON.stringify({ data: [
       { id: "deepseek/deepseek-v4-flash", trustedrouter: { supports_chat: true }, supported_parameters: ["tools"] },
+      { id: "trustedrouter/auto", trustedrouter: { supports_chat: true }, supported_parameters: ["tools"] },
       { id: "no-tools", trustedrouter: { supports_chat: true } },
       { id: "baai/bge-m3", trustedrouter: { supports_chat: false } },
     ] }));
@@ -418,6 +419,9 @@ describe("TrustedRouter", () => {
         top_provider: { max_completion_tokens: null },
         supported_parameters: ["tools", "reasoning"],
         trustedrouter: { supports_chat: true },
+      },
+      {
+        id: "trustedrouter/auto", trustedrouter: { supports_chat: true }, supported_parameters: ["tools"],
       },
       {
         id: "no-tools", trustedrouter: { supports_chat: true },
