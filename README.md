@@ -249,7 +249,8 @@ second provider — all providers are active simultaneously.
 
 Discovery during refresh and startup uses the same pinned model lists as
 login for Meta Muse, Lunomi, Hopscotch and MartLLM. This keeps non-chat
-models and unsupported model IDs out of the picker.
+models and unsupported model IDs out of the picker, including in old caches.
+If a pinned list has no matches, setup stops without saving the provider.
 
 Re-fetches the model list for an already-registered provider, reusing the
 saved base URL, API key, and discovery settings — no need to re-enter URLs,

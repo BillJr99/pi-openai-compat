@@ -311,6 +311,17 @@ describe("scripts/add-provider.sh", () => {
     assert.deepEqual(list(), [{id: filter[0]}]);
   }));
 
+  test("pinned templates reject an entirely unsupported catalog, including old caches", () => withDir((dir) => {
+    const body = path.join(dir, "body.json");
+    const data = [{ id: "unsupported-model" }];
+    fs.writeFileSync(body, JSON.stringify({ data }));
+    for (const [key, tpl] of Object.entries(TEMPLATES)) {
+      if (!tpl.modelFilter?.length) continue;
+      assert.deepEqual(JSON.parse(run(dir, "models", body, "", "", JSON.stringify(tpl.modelFilter), key)), []);
+      assert.deepEqual(buildProviderModels(data, [], tpl.baseUrl), []);
+    }
+  }));
+
   test("Hopscotch installer never falls back to the mixed catalog", () => withDir((dir) => {
     const body = path.join(dir, "body.json");
     const index = path.join(dir, "index.ts");
