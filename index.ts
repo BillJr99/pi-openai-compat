@@ -1322,17 +1322,21 @@ export async function fetchModels(
   const idField = overrides.idField ?? "id";
   const keepTask = overrides.keepTask;
 
-  const resp = await fetch(url, { headers: catalogHeaders(url, apiKey) });
+  const options = { headers: catalogHeaders(url, apiKey), signal: AbortSignal.timeout(30_000) };
+  const request = () => fetch(url, options).catch(() => {
+    throw new Error(options.signal.aborted ? "Catalog request timed out." : "Could not reach the model catalog.");
+  });
+  let resp = await request();
+  // Retry only a read-only catalog GET. Leave explicit wait instructions to the caller.
+  if ([502, 503, 504].includes(resp.status) && !resp.headers?.has("retry-after") &&
+      resp.headers?.get("cf-mitigated") !== "challenge") {
+    await resp.body?.cancel().catch(() => {});
+    await new Promise(resolve => setTimeout(resolve, 500));
+    resp = await request();
+  }
   if (!resp.ok) {
-    // This extension never echoes the Authorization header, but the body is
-    // the upstream's: some gateways reflect parts of the submitted credential
-    // or internal identifiers into error payloads, and this text is rendered
-    // straight into the UI. Keep enough to diagnose, not enough to dump a
-    // credential-bearing page.
-    const body = await resp.text().catch(() => "");
-    const snippet = body.length > MAX_ERROR_BODY
-      ? `${body.slice(0, MAX_ERROR_BODY)}… (truncated)`
-      : body;
+    // Gateways can reflect credentials in the request URL or the response body.
+    await resp.body?.cancel().catch(() => {});
     // Carry the status on the error. Callers need to tell "this endpoint is
     // not there" from "your key is wrong", and parsing it back out of the
     // message would break the moment the wording changes.
@@ -1340,8 +1344,8 @@ export async function fetchModels(
     // body is an HTML page that says neither.
     const detail = resp.headers?.get("cf-mitigated") === "challenge"
       ? "Cloudflare asked for a browser check, so the request never reached the provider. The key was not tested; try another network or ask the provider to allow yours."
-      : snippet;
-    const err = new Error(`HTTP ${resp.status} from ${url}: ${detail}`) as CatalogError;
+      : "Model catalog request failed.";
+    const err = new Error(`HTTP ${resp.status}: ${detail}`) as CatalogError;
     err.status = resp.status;
     throw err;
   }
@@ -1351,7 +1355,9 @@ export async function fetchModels(
   //   - Cloudflare / some gateways:    {"result": [...]}
   //   - Aion Labs:                     {"models": [...]}
   //   - Together (and a few others):   [...]   (bare JSON array)
-  const json = (await resp.json()) as unknown;
+  const json: unknown = await resp.json().catch(() => {
+    throw new Error(options.signal.aborted ? "Catalog request timed out." : "Invalid model catalog JSON.");
+  });
   let raw: RawModel[] | undefined;
   if (Array.isArray(json)) {
     raw = json as RawModel[];
@@ -1365,7 +1371,7 @@ export async function fetchModels(
     // `url` may be an override (e.g. /catalog/models, /ai/models/search), so
     // keep the wording generic rather than referring specifically to /models.
     throw new Error(
-      `Unexpected model catalog payload shape from ${url} ` +
+      `Unexpected model catalog payload shape ` +
       `(expected an array or an object with a "data", "result" or "models" array).`
     );
   }
