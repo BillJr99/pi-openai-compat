@@ -809,9 +809,9 @@ fi
 # extension registers the typesafe_decide tool for it instead.
 if [ "$PROTOCOL" = "typesafe" ]; then
   echo
-  echo "Checking the key against $BASE_URL/models (from this machine) …"
+  echo "Checking the key from this machine …"
   CHECK_BODY="$TMPDIR_RUN/typesafe-models.json"
-  CHECK_CODE="$(curl -sS -o "$CHECK_BODY" -w '%{http_code}' --max-time 45 \
+  CHECK_CODE="$(curl -s -o "$CHECK_BODY" -w '%{http_code}' --max-time 45 \
     -H 'Accept: application/json' \
     -H "Authorization: Bearer $API_KEY" \
     "$BASE_URL/models" || echo 000)"
@@ -835,7 +835,7 @@ else
 # ── Fetch the model catalog ──────────────────────────────────────────────────
 FETCH_URL="${MODELS_URL:-$BASE_URL/models}"
 echo
-echo "Fetching models from $FETCH_URL (from this machine) …"
+echo "Fetching models from this machine …"
 BODY="$TMPDIR_RUN/models.json"
 # Same rule as catalogHeaders() in index.ts: Anthropic's /v1/models takes the
 # key as x-api-key + anthropic-version and answers 401 to a Bearer API key.
@@ -848,22 +848,19 @@ if [ -n "$API_KEY" ]; then
     AUTH_ARGS=(-H "Authorization: Bearer $API_KEY")
   fi
 fi
-HTTP_CODE="$(curl -sS -o "$BODY" -w '%{http_code}' --max-time 45 \
+HTTP_CODE="$(curl -s -o "$BODY" -w '%{http_code}' --max-time 45 \
   -H 'Accept: application/json' \
   ${AUTH_ARGS[@]+"${AUTH_ARGS[@]}"} \
   "$FETCH_URL" || echo 000)"
 
 MODELS_JSON=""
 if [ "$HTTP_CODE" = "200" ]; then
-  if MODELS_JSON="$(node_helper models "$BODY" "$MODELS_ID_FIELD" "$MODELS_KEEP_TASK" "$MODEL_FILTER" "$TPL_KEY" 2>"$TMPDIR_RUN/err")"; then
-    [ -s "$TMPDIR_RUN/err" ] && cat "$TMPDIR_RUN/err"
-  else
-    echo "  Could not read the catalog payload: $(cat "$TMPDIR_RUN/err")"
+  if ! MODELS_JSON="$(node_helper models "$BODY" "$MODELS_ID_FIELD" "$MODELS_KEEP_TASK" "$MODEL_FILTER" "$TPL_KEY" 2>/dev/null)"; then
+    echo "  Could not read the model catalog."
     MODELS_JSON=""
   fi
 else
-  echo "  HTTP $HTTP_CODE from $FETCH_URL"
-  [ -s "$BODY" ] && head -c 300 "$BODY" && echo
+  echo "  Model catalog request failed (HTTP $HTTP_CODE)."
 fi
 
 MODEL_COUNT=0

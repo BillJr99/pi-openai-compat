@@ -243,6 +243,23 @@ describe("scripts/add-provider.sh", () => {
     return execFileSync(process.execPath, [helper, ...args], { encoding: "utf8" });
   };
 
+  test("installer omits reflected catalog credentials and query parameters", () => withDir((dir) => {
+    const source = fs.readFileSync(script, "utf8");
+    const start = source.indexOf("FETCH_URL=");
+    const end = source.indexOf("\nMODEL_COUNT=0", start);
+    assert.ok(start >= 0 && end > start);
+    const output = execFileSync("bash", ["-ec", [
+      'curl() { echo "$API_KEY" > "$BODY"; echo 401; }',
+      source.slice(start, end),
+    ].join("\n")], {
+      encoding: "utf8",
+      env: { PATH: process.env.PATH, TMPDIR_RUN: dir, API_KEY: "fixture-key",
+        MODELS_URL: "https://x.example/models?token=fixture-query" },
+    });
+    assert.match(output, /401/);
+    assert.doesNotMatch(output, /fixture/);
+  }));
+
   test("is executable", () => {
     assert.ok(fs.statSync(script).mode & 0o100);
   });

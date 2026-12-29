@@ -607,7 +607,8 @@ The extension gives model discovery 30 seconds, including one retry after
 half a second for HTTP 502, 503 or 504. It skips the retry for browser checks
 and responses with a Retry-After header. This applies only to catalog reads.
 Catalog errors show the HTTP status and omit the request URL and response
-body because a provider may echo credentials there.
+body because a provider may echo credentials there. The installer also hides
+these details when catalog discovery fails.
 
 **Connection fails during `/compat-login`**
 Verify the base URL does not have a trailing slash and ends with `/v1`.
